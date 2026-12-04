@@ -925,9 +925,18 @@ window.__ModuleLoader__.load({
       rowDetailLabel: { minWidth: '52px', flex: '0 0 auto', fontSize: '12px', fontWeight: '550', color: 'var(--mcpmm-text-2)', paddingTop: '2px' },
 
       // ── 页面骨架 ──────────────────────────────────────────────
-      hub: { display: 'flex', flexDirection: 'column', minHeight: '100%', width: '100%' },
-      hubInner: { display: 'flex', flexDirection: 'column', gap: '14px', padding: '0 22px 24px', maxWidth: '1360px', width: '100%' },
-      tabBar: { display: 'flex', alignItems: 'center', gap: '2px', borderBottom: '1px solid var(--mcpmm-border)', margin: '0 -22px', padding: '0 22px' },
+      // 宿主给的高度是固定的，外层容器不滚动：这里必须自己成为滚动容器，否则内容被裁掉。
+      // 宿主给的高度固定且外层不滚动：tab 条固定在顶部，内容区自己滚。
+      hub: { display: 'flex', flexDirection: 'column', width: '100%', height: '100%', minHeight: '0', overflow: 'hidden' },
+      hubScroll: {
+        flex: '1 1 auto', minHeight: '0', width: '100%',
+        overflowY: 'auto', overflowX: 'hidden', overscrollBehavior: 'contain', scrollbarGutter: 'stable',
+      },
+      hubInner: { display: 'flex', flexDirection: 'column', gap: '14px', padding: '14px 22px 28px', maxWidth: '1360px', width: '100%' },
+      tabBar: {
+        display: 'flex', alignItems: 'center', gap: '2px', flex: '0 0 auto',
+        borderBottom: '1px solid var(--mcpmm-border)', padding: '0 22px',
+      },
       tab: {
         appearance: 'none', border: '0', background: 'transparent', cursor: 'pointer',
         padding: '9px 10px 8px', marginBottom: '-1px',
@@ -3493,11 +3502,12 @@ window.__ModuleLoader__.load({
         }, label)));
       return h('div', { className: 'mcpmm-root mcpmm-hub', style: styles.hub },
         h(StyleTag, null),
-        h('div', { style: styles.hubInner },
-          tabBar,
-          tab === 'market'
-            ? h(MarketPanel, { t, onChanged: () => setRefreshToken((value) => value + 1) })
-            : h(McpManagerSection, { t, refreshToken })));
+        tabBar,
+        h('div', { className: 'mcpmm-scroll', style: styles.hubScroll },
+          h('div', { style: styles.hubInner },
+            tab === 'market'
+              ? h(MarketPanel, { t, onChanged: () => setRefreshToken((value) => value + 1) })
+              : h(McpManagerSection, { t, refreshToken }))));
     }
 
     return {
