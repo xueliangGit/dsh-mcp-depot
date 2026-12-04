@@ -44,8 +44,13 @@ window.__ModuleLoader__.load({
     }
 
     const NS = 'mcp-manager';
+    // 首选：宿主 connection 通道（页面自带鉴权 cookie，桌面端同样可用）；
+    // 兜底：自带 x-mcp-manager-token 的 webServer 前缀路由（老宿主）。
+    const API_STATE_SECURE = '/api/mcp-hub/state';
+    const API_ACTION_SECURE = '/api/mcp-hub/action';
     const API_STATE = '/mcp-manager/api/state';
     const API_ACTION = '/mcp-manager/api/action';
+    let apiMode = 'auto';
     const AUTO_REFRESH_MS = 15000;
     const STATUS_KEYS = ['connected', 'disabled', 'no-tools', 'failed', 'not-provisioned'];
     /** 详情区最多渲染多少字符（host 已按 64KB 截断，这里再兜一层防止 UI 卡顿）。 */
@@ -1109,18 +1114,54 @@ window.__ModuleLoader__.load({
       try {
         payload = await response.json();
       } catch {
-        throw new Error(`HTTP ${response.status}`);
+        const error = new Error(`HTTP ${response.status}`);
+        error.status = response.status;
+        throw error;
       }
-      if (!response.ok || !payload?.ok) throw new Error(payload?.message ?? `HTTP ${response.status}`);
+      if (!response.ok || !payload?.ok) {
+        const error = new Error(payload?.message ?? `HTTP ${response.status}`);
+        error.status = response.status;
+        throw error;
+      }
       return payload;
     }
 
+    /** 401/403 = 还没进业务逻辑，换通道重试是安全的（不会重复执行副作用）。 */
+    function shouldSwitchChannel(error) {
+      return (error?.status === 401 || error?.status === 403) && apiMode !== 'secure';
+    }
+
     const api = {
-      state: () => request(API_STATE),
-      action: (method, params) => request(API_ACTION, {
-        method: 'POST',
-        body: JSON.stringify({ method, params: params ?? {} }),
-      }).then((payload) => payload.result ?? payload),
+      state: async () => {
+        if (apiMode === 'secure') return request(API_STATE_SECURE);
+        try {
+          const payload = await request(API_STATE);
+          if (apiMode === 'auto') apiMode = 'token';
+          return payload;
+        } catch (error) {
+          // state 是幂等 GET：任何失败（含断网/超时）都值得换通道再试一次
+          if (apiMode === 'secure') throw error;
+          apiMode = 'secure';
+          return request(API_STATE_SECURE);
+        }
+      },
+      action: async (method, params) => {
+        const body = JSON.stringify({ method, params: params ?? {} });
+        const options = { method: 'POST', body };
+        if (apiMode === 'secure') {
+          const payload = await request(API_ACTION_SECURE, options);
+          return payload.result ?? payload;
+        }
+        try {
+          const payload = await request(API_ACTION, options);
+          return payload.result ?? payload;
+        } catch (error) {
+          if (!shouldSwitchChannel(error)) throw error;
+          apiMode = 'secure';
+          const payload = await request(API_ACTION_SECURE, options);
+          return payload.result ?? payload;
+        }
+      },
     };
 
     async function copyText(text) {

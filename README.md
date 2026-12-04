@@ -82,6 +82,17 @@ DSH 里的 MCP 服务有三个来路，通常散落在三个互不相识的地�
 
 > 不含 OAuth2 授权码 / PKCE 那种跳浏览器的流程——那需要注册 client 与本地回调端口，当前版本没做。
 
+#### 面板 API 的两条通道
+
+| 通道 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| 首选 | `GET /api/mcp-hub/state`、`POST /api/mcp-hub/action` | 宿主 `connection` 层的 Fetch 路由，页面自带鉴权 cookie | 桌面端与 `dsh web` 都通，**不依赖 index 注入时序** |
+| 兜底 | `/mcp-manager/api/*` | 请求头 `x-mcp-manager-token`（宿主注入 `window.__MCP_MANAGER_TOKEN__`） | 老宿主 / 没有 `connection` 服务时使用 |
+
+客户端先走首选通道；遇到 `401/403` 自动切到另一条并在后续请求里记住（只对幂等 GET 做任意失败重试，POST 只在 401/403 时重试，避免重复副作用）。
+
+两条通道都拒绝非回环 Host：`curl http://127.0.0.1:<port>/api/mcp-hub/state`（不带宿主 cookie）返回 401。
+
 ### 市场
 
 - 默认目录源：企查查 MCP 目录（`cdn.jsdelivr.net` 上的静态 `catalog.json`）
@@ -142,7 +153,7 @@ ctx.slots.inject('main', () => ctx.slots.register({
     - id: mcp-hub
       name: 'dsh-mcp-hub'
       config:
-        webApi: true              # 同源 HTTP API（/mcp-manager/api）
+        webApi: true              # 面板用的同源 HTTP API（见下）
         includeDescriptions: true # 工具清单是否带描述
         # registryUrls:           # 整体替换内置目录源
         #   - https://example.com/catalog.json

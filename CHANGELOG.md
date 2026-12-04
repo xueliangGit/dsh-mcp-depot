@@ -3,6 +3,17 @@
 本文件记录 `dsh-mcp-hub` 的变更。0.1.0 之前的历史请参见上游
 [`dsh-mcp-manager` CHANGELOG](https://github.com/gainaixiaobing/dsh-mcp-manager)。
 
+## 0.3.1
+
+- 修复桌面端「管理 API 不可用」：桌面只在 Host ready 时**收集一次** index 注入表，
+  而 `createApiToken()` 原先在 `await manager.init()`（要 provisioning 所有受管条目）之后才注册，
+  这次收集赶不上 → 页面拿不到 token → 全部请求 401。现在注入注册提前到 `apply` 第一行。
+- 新增首选通道 `/api/mcp-hub/{state,action}`：走宿主 `connection.fetch` 精确路由，
+  靠页面自带的宿主鉴权 cookie，**不依赖注入时序**，桌面端同样可用。
+- 客户端双通道自动切换：`401/403` 时切到另一条通道并记住；GET 允许任意失败重试，
+  POST 只在 401/403（未进业务逻辑）时重试，避免重复执行副作用。
+- 旧通道 `/mcp-manager/api/*` + `x-mcp-manager-token` 保留为兜底。
+
 ## 0.3.0
 
 - 新增**手动授权**：行内「详情 → 授权」支持 Bearer Token / API Key 头 / stdio 环境变量三种形态，
