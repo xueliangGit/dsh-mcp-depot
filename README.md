@@ -1,0 +1,158 @@
+# dsh-mcp-hub
+
+**MCP 中心** —— 一个左侧栏入口，统一管理本机 *全部* MCP 服务；并内置一个**可以自己加目录源**的 MCP 市场。
+
+> 基于 [gainaixiaobing/dsh-mcp-manager](https://github.com/gainaixiaobing/dsh-mcp-manager)（MIT）扩展而来，
+> 补齐了它明确不做的三件事：**市场**、**统一来源视图**、**标签筛选**。
+
+## 它解决什么问题
+
+DSH 里的 MCP 服务有三个来路，通常散落在三个互不相识的地方：
+
+| 来路 | 落在哪 | 谁看得见 |
+| --- | --- | --- |
+| 手工 / cc-switch 写进 profile | `cordis.patch.yml` 的 `@deepseek-ai/dsh-mcp-client` insert 行 | 只有读 loader 的插件 |
+| 面板里新增 | 插件的受管存储 JSON | 只有该插件 |
+| 市场安装 | 各家自己的表 | 只有那家市场 |
+
+于是出现「连接器显示 0 个 MCP」这种局面——不是 bug，是**统计口径**：它只数自己装的。
+
+`dsh-mcp-hub` 的口径只有一条：**`ctx.loader.entries()` 里所有 `@deepseek-ai/dsh-mcp-client` 条目**。
+所以自定义的、面板加的、市场装的，天然在同一张表里，并各带一枚来源徽章：
+
+- `自定义` —— profile 静态声明（改动只对本次运行生效，持久化请导出 patch）
+- `面板新增` —— 面板里手工添加并持久化到受管存储
+- `市场` —— 从目录源安装（受管存储 + 溯源信息）
+
+## 功能
+
+### 清单（统一视图）
+
+- 三种来源同表显示，行内徽章区分；顶部可按 **来源** / **状态** / **标签** 过滤，支持多标签 AND 与关键词搜索
+- 应用归类（同名前缀自动成组，可重命名）、平铺视图、收藏置顶
+- 启停 / 编辑 / 删除、握手探针（真实 `initialize` + `tools/list`，含延迟、协议版本、工具数、stderr、错误码与 20 次历史）
+- 工具中心与在线试用（走 `ctx.tools.execute` 的 guard，先 `dryRun` 校验参数）
+- Token 账本（每个服务的工具 schema 占多少上下文）、接入片段（DSH patch / Cursor / VS Code / Claude Code / Codex）
+- 导入（扫 Claude Desktop、Cursor、Windsurf、VS Code、Cline、Zed、Continue，或直接贴 `mcpServers` JSON，先预览冲突）
+- 导出（patch YAML / `mcpServers` JSON / Markdown / 诊断报告）、静态体检、存储修复
+
+### 市场
+
+- 默认目录源：企查查 MCP 目录（`cdn.jsdelivr.net` 上的静态 `catalog.json`）
+- **自助添加目录源**：面板里填任意 `https://…/catalog.json` 即可（GitHub raw、jsDelivr、内网静态服务都行），可多个源并存、可单独移除；重复地址会被拒绝并提示，内置源只能通过 `registryUrls` 覆盖、不能在面板里删除
+- 条目支持 `${KEY}` 占位符：安装时就地填参数（如 `Authorization: Bearer ${QCC_TOKEN}`），不用手改 JSON
+- 一键安装 → 落成受管连接并持久化；卸载会连受管记录与市场溯源一起清掉
+- 目录拉不通时自动回落到本地缓存，离线也看得到列表
+
+目录 JSON 兼容三种形态：`{connectors:[…]}` / `{items:[…]}` / 顶层数组。单个条目：
+
+```json
+{
+  "id": "amap",
+  "name": "高德地图",
+  "vendor": "高德",
+  "category": "地图出行",
+  "tags": ["地图", "LBS"],
+  "summary": "地理编码、路径规划、POI 检索",
+  "homepage": "https://lbs.amap.com/",
+  "auth": { "mode": "apikey" },
+  "promptVariables": [{ "key": "AMAP_KEY", "label": "高德 Key", "required": true }],
+  "servers": [
+    {
+      "serverKey": "main",
+      "serverName": "amap",
+      "transport": "streamable-http",
+      "url": "https://mcp.amap.com/mcp?key=${AMAP_KEY}",
+      "headers": { "Authorization": "Bearer ${AMAP_KEY}" }
+    }
+  ]
+}
+```
+
+### 自定义接入
+
+面板内表单直接加 `stdio`（command/args/env/cwd）或 `streamable-http`（url/headers），
+或从其它客户端的配置里导入；写盘前统一走 `normalizeRecord` 校验。
+
+## 左侧栏入口
+
+```js
+ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+  name: 'sidebar.panellist', id: 'mcp-hub', order: 24,
+  label: () => t('panel.label'), locale: NS,
+}, HubIcon));                                   // 注册的是图标
+
+ctx.slots.inject('main', () => ctx.slots.register({
+  name: 'main', key: 'mcp-hub', locale: NS,      // key 与 panel id 一致
+}, HubPage));                                    // 点开图标后渲染的页面
+```
+
+设置页里仍保留一个同名分区（`settings.section`），习惯从设置进也可以。
+
+## 配置
+
+```yaml
+- insert:
+    - id: mcp-hub
+      name: 'dsh-mcp-hub'
+      config:
+        webApi: true              # 同源 HTTP API（/mcp-manager/api）
+        includeDescriptions: true # 工具清单是否带描述
+        # registryUrls:           # 整体替换内置目录源
+        #   - https://example.com/catalog.json
+        # storePath: /abs/path/connections.json
+        # prefsPath: /abs/path/prefs.json
+        # catalogPath: /abs/path/catalog-cache.json
+```
+
+## 数据与安全
+
+| 文件 | 内容 | 权限 |
+| --- | --- | --- |
+| `<DSH_HOME>/mcp-manager/connections-<profile>.json` | 受管连接（可能含 headers/env 凭据） | 0600，原子写 + `.bak` |
+| `<DSH_HOME>/mcp-manager/prefs-<profile>.json` | 收藏 / 标签 / 备注 / 探针历史 / 市场溯源 / 目录源 | 0600 |
+| `<DSH_HOME>/mcp-hub/catalog-cache.json` | 目录缓存（不含凭据） | 0600 |
+
+- Web API 只接受回环 Host、同源 Origin，并要求进程级随机 token（注入到页面）
+- 列表与导出默认脱敏；`redact: false` 需显式指定
+- 不读、不改 `cordis.patch.yml`：profile 行的持久化改动需要你导出 patch 自行落地
+
+## 测试
+
+```bash
+npm test        # node --test test/*.test.mjs
+```
+
+目前覆盖：目录 JSON 的三种形态与条目归一、来源/传输/状态自动标签、市场溯源优先于受管来源、
+偏好文件白名单与目录源去重。
+
+## 安装
+
+```bash
+dsh plugin --profile desktop add /path/to/dsh-mcp-hub   # 本地目录
+```
+
+或在 profile 的 `package.json` 里加 `"dsh-mcp-hub": "link:/path/to/dsh-mcp-hub"`，
+并把 `dsh-mcp-hub` 放进 `dsh.profile.bundles`。
+
+> 与 `dsh-mcp-manager` 的对话工具名相同（`mcp_manager_*`），二者请勿同时启用。
+
+## 目录结构
+
+```
+lib/index.js       插件入口、业务编排、市场方法
+lib/inventory.js   loader 条目 → 统一清单（origin / 自动标签）
+lib/catalog.js     市场目录拉取、规范化、缓存
+lib/registry-defaults.js 内置目录源
+lib/prefs.js       收藏/标签/备注/探针历史/市场溯源/目录源
+lib/store.js       受管连接存储
+lib/provision.js   记录 → dsh-mcp-client 条目
+lib/probe.js       MCP 握手探针
+lib/web.js         同源 HTTP API（含 market* 动作）
+lib/tools.js       对话工具 mcp_manager_* / mcp_hub_market_*
+client.js          面板（React，无构建，window.__ModuleLoader__）
+```
+
+## License
+
+MIT。上游 `dsh-mcp-manager` 版权归 gainaixiaobing 所有，见 `LICENSE`。
