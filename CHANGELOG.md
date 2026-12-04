@@ -3,6 +3,15 @@
 本文件记录 `dsh-mcp-hub` 的变更。0.1.0 之前的历史请参见上游
 [`dsh-mcp-manager` CHANGELOG](https://github.com/gainaixiaobing/dsh-mcp-manager)。
 
+## 0.3.0
+
+- 新增**手动授权**：行内「详情 → 授权」支持 Bearer Token / API Key 头 / stdio 环境变量三种形态，
+  保存即注入并生效。凭据单独存 `<DSH_HOME>/mcp-hub/credentials-<profile>.json`（0600），
+  不进 connections 记录、不进导出片段，UI 只显示 `••••••abcd`。
+- 受管/市场服务：授权持久；profile 静态行：仅本次运行生效（提示 + 清除后还原原始 config）。
+- 修复：详情面板里的授权区缺失 `onChanged` 导致整个 main slot 崩溃（`ReferenceError`）。
+- 修复：头部「工具」按钮显示原始 key `tools.title`。
+
 ## 0.2.1
 
 - 修复：面板内容超出视口时无法滚动（宿主给的高度固定且外层不滚动），列表底部与页脚被裁掉。

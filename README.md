@@ -65,6 +65,23 @@ DSH 里的 MCP 服务有三个来路，通常散落在三个互不相识的地�
 - 导入（扫 Claude Desktop、Cursor、Windsurf、VS Code、Cline、Zed、Continue，或直接贴 `mcpServers` JSON，先预览冲突）
 - 导出（patch YAML / `mcpServers` JSON / Markdown / 诊断报告）、静态体检、存储修复
 
+### 授权（手动）
+
+服务需要 token / API Key 时，在行内「详情 → 授权」里填即可，不用改 `cordis.patch.yml`：
+
+| 类型 | 用途 | 注入位置 |
+|---|---|---|
+| Bearer Token | 多数 SaaS 的 `Authorization: Bearer <token>` | `headers`（streamable-http） |
+| API Key 头 | `X-Api-Key: <key>` 之类 | `headers`（streamable-http） |
+| 环境变量 | 本地 stdio 进程读的环境变量 | `env`（stdio） |
+
+- 凭据存在 `<DSH_HOME>/mcp-hub/credentials-<profile>.json`（目录 `0700`、文件 `0600`），**不写进** `connections-*.json`，也不会出现在导出片段里；列表与对话里只显示 `••••••abcd`
+- 受管 / 市场安装的服务：保存后重新 provision，**持久生效**，重启仍在
+- profile 静态行（例如手写在 patch 里的服务）：只能改本次运行的条目 `config`，重启失效——面板会明确提示。要长期生效请把 header 写回 patch，或把该服务改成受管接入
+- 「清除」会撤销注入：受管服务重新 provision 去掉 header，profile 行还原成注入前的原始 config（含 `${ENV}` 原文）
+
+> 不含 OAuth2 授权码 / PKCE 那种跳浏览器的流程——那需要注册 client 与本地回调端口，当前版本没做。
+
 ### 市场
 
 - 默认目录源：企查查 MCP 目录（`cdn.jsdelivr.net` 上的静态 `catalog.json`）

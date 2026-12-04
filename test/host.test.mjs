@@ -4,6 +4,8 @@ import test from 'node:test';
 import { normalizeCatalogEntry, extractEntries } from '../lib/catalog.js';
 import { autoTagsOf, decorateServers } from '../lib/inventory.js';
 import { normalizeMarket, normalizeRegistries, applyPrefsPatch, emptyPrefs } from '../lib/prefs.js';
+import { normalizeCredential, maskSecret, credentialView, CredentialStore } from '../lib/credentials.js';
+import { applyCredential } from '../lib/config.js';
 
 test('extractEntries 兼容三种目录形态', () => {
   assert.equal(extractEntries({ connectors: [{ id: 'a' }] }).length, 1);
@@ -60,4 +62,60 @@ test('applyPrefsPatch 只认白名单字段', () => {
   const next = applyPrefsPatch(base, { note: 'hello', evil: 1 });
   assert.equal(next.note, 'hello');
   assert.equal('evil' in next, false);
+});
+
+
+test('normalizeCredential 校验类型/头名/变量名', () => {
+  assert.deepEqual(normalizeCredential({ kind: 'header', header: 'X-Api-Key', value: '  abc123  ' }), {
+    kind: 'header', header: 'X-Api-Key', scheme: '', value: 'abc123',
+  });
+  assert.equal(normalizeCredential({ kind: 'header', value: 'a' }).header, 'Authorization');
+  assert.throws(() => normalizeCredential({ kind: 'header', header: 'bad header', value: 'x' }), /不合法/);
+  assert.throws(() => normalizeCredential({ kind: 'env', name: '1BAD', value: 'x' }), /不合法/);
+  assert.throws(() => normalizeCredential({ kind: 'header', value: '   ' }), /不能为空/);
+  assert.throws(() => normalizeCredential({ kind: 'nope', value: 'x' }), /不支持的凭据类型/);
+});
+
+test('maskSecret 只留末 4 位，很短时全遮', () => {
+  assert.equal(maskSecret('sk-1234567890abcd'), '••••••abcd');
+  assert.equal(maskSecret('short'), '•••••');
+  assert.equal(maskSecret(''), '');
+});
+
+test('credentialView 不含明文', () => {
+  const view = credentialView({ kind: 'header', header: 'Authorization', scheme: 'Bearer ', value: 'super-secret' });
+  assert.equal(view.configured, true);
+  assert.equal(view.masked.includes('secret'), false);
+  assert.equal(JSON.stringify(view).includes('super-secret'), false);
+});
+
+test('applyCredential 按 transport 注入 headers / env', () => {
+  const http = applyCredential({ transport: 'streamable-http', headers: { A: '1' } },
+    { kind: 'header', header: 'Authorization', scheme: 'Bearer ', value: 'tok' });
+  assert.deepEqual(http.headers, { A: '1', Authorization: 'Bearer tok' });
+  const stdio = applyCredential({ transport: 'stdio' }, { kind: 'env', name: 'API_KEY', value: 'k' });
+  assert.deepEqual(stdio.env, { API_KEY: 'k' });
+  // 类型与 transport 不匹配时原样返回
+  assert.equal(applyCredential({ transport: 'stdio' }, { kind: 'header', header: 'A', value: 'x' }).headers, undefined);
+  assert.equal(applyCredential({ transport: 'streamable-http' }, undefined).headers, undefined);
+});
+
+test('CredentialStore 往返：0600 落盘、读回、清除', async () => {
+  const { mkdtemp, stat } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = await mkdtemp(join(tmpdir(), 'mcp-hub-cred-'));
+  const path = join(dir, 'credentials-test.json');
+  const store = new CredentialStore({ path, logger: { warn: () => {} } });
+  await store.load();
+  await store.set('demo', { kind: 'header', header: 'Authorization', scheme: 'Bearer ', value: 'abc123456' });
+  assert.equal(store.view('demo').masked, '••••••3456');
+  assert.equal((await stat(path)).mode & 0o777, 0o600);
+
+  const again = new CredentialStore({ path, logger: { warn: () => {} } });
+  await again.load();
+  assert.equal(again.get('demo').value, 'abc123456');
+
+  await again.clear('demo');
+  assert.equal(again.has('demo'), false);
 });

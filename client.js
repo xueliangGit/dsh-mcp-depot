@@ -84,6 +84,31 @@ window.__ModuleLoader__.load({
       toolsLabel: '工具',
       tagsEmpty: '暂无自定义标签',
       noteEmpty: '暂无备注',
+      auth: {
+        title: '授权',
+        configured: '已配置',
+        notConfigured: '未配置授权',
+        type: '类型',
+        header: '请求头',
+        name: '变量名',
+        scheme: '前缀',
+        value: '凭据',
+        valuePlaceholder: '粘贴 token / key',
+        presetBearer: 'Bearer Token',
+        presetApiKey: 'API Key 头',
+        presetEnv: '环境变量（stdio）',
+        save: '保存并应用',
+        saving: '应用中…',
+        clear: '清除',
+        cleared: '已清除授权',
+        savedPersisted: '已保存并应用（持久，重启仍生效）',
+        savedRuntime: '已应用（仅本次运行；profile 静态行重启后失效，需写回 patch）',
+        needValue: '请先粘贴凭据',
+        failed: '授权失败',
+        hint: '凭据只保存在本机 0600 文件，不会写进 connections 记录或导出片段。',
+        hintProfile: '该服务由 profile 静态定义：授权只在本次运行生效，重启后需重新配置。',
+        inlineHint: '声明态配置里已有敏感字段（{keys}），保存后会覆盖本次运行的值。',
+      },
       tagHint: { category: '分类', vendor: '厂商' },
       panel: { label: 'MCP 中心', title: 'MCP 中心' },
       tabs: { list: '清单', market: '市场', sources: '目录源' },
@@ -377,6 +402,31 @@ window.__ModuleLoader__.load({
       toolsLabel: 'Tools',
       tagsEmpty: 'No custom tags',
       noteEmpty: 'No note',
+      auth: {
+        title: 'Auth',
+        configured: 'Configured',
+        notConfigured: 'Not configured',
+        type: 'Type',
+        header: 'Header',
+        name: 'Env var',
+        scheme: 'Prefix',
+        value: 'Credential',
+        valuePlaceholder: 'Paste token / key',
+        presetBearer: 'Bearer token',
+        presetApiKey: 'API key header',
+        presetEnv: 'Env var (stdio)',
+        save: 'Save & apply',
+        saving: 'Applying…',
+        clear: 'Clear',
+        cleared: 'Authorization cleared',
+        savedPersisted: 'Saved and applied (persists across restarts)',
+        savedRuntime: 'Applied (this run only; profile rows reset on restart — write it back to the patch)',
+        needValue: 'Paste a credential first',
+        failed: 'Authorization failed',
+        hint: 'Stored only in a local 0600 file — never in connections records or exported snippets.',
+        hintProfile: 'This server is declared in the profile: authorization applies to this run only.',
+        inlineHint: 'The declared config already carries sensitive fields ({keys}); saving overrides them for this run.',
+      },
       tagHint: { category: 'Category', vendor: 'Vendor' },
       panel: { label: 'MCP Hub', title: 'MCP Hub' },
       tabs: { list: 'Servers', market: 'Market', sources: 'Sources' },
@@ -870,6 +920,16 @@ window.__ModuleLoader__.load({
       resultPre: { fontFamily: FONT_MONO, fontSize: '12px', lineHeight: '18px', margin: '0', maxHeight: '340px', overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all' },
       notice: { display: 'flex', alignItems: 'flex-start', gap: '7px', padding: '8px 11px', borderRadius: '8px', fontSize: '12px', lineHeight: '18px', border: '1px solid transparent' },
       ok: { fontSize: '12px', lineHeight: '18px', color: 'var(--mcpmm-success)' },
+      badgeOk: {
+        display: 'inline-flex', alignItems: 'center', gap: '5px', flex: '0 0 auto',
+        padding: '2px 8px', borderRadius: '999px', fontFamily: FONT_MONO, fontSize: '11px',
+        color: 'var(--mcpmm-success)', background: 'color-mix(in oklab, var(--mcpmm-success) 12%, transparent)',
+      },
+      select: {
+        height: '30px', padding: '0 26px 0 9px', borderRadius: '8px', flex: '0 0 auto',
+        border: '1px solid var(--mcpmm-border)', background: 'var(--mcpmm-bg-1)',
+        color: 'var(--mcpmm-text)', fontSize: '12px', cursor: 'pointer', appearance: 'auto',
+      },
       warning: { fontSize: '12px', lineHeight: '18px', color: 'var(--mcpmm-warn)' },
       error: { fontSize: '12px', lineHeight: '18px', color: 'var(--mcpmm-error)' },
 
@@ -2407,6 +2467,132 @@ window.__ModuleLoader__.load({
       return value;
     }
 
+    /** 手动授权：写入本机 0600 凭据文件，并立即注入到 loader 条目。 */
+    function AuthPanel({ t, server, onChanged }) {
+      const auth = server?.auth ?? { configured: false };
+      const inline = Array.isArray(server?.authInline) ? server.authInline : [];
+      const initialMode = auth.kind === 'env' ? 'env' : auth.header === 'X-Api-Key' || auth.header === 'X-API-Key' ? 'apiKey' : 'bearer';
+      const [mode, setMode] = React.useState(initialMode);
+      const [header, setHeader] = React.useState(auth.header ?? 'Authorization');
+      const [scheme, setScheme] = React.useState(auth.scheme ?? 'Bearer ');
+      const [name, setName] = React.useState(auth.name ?? 'API_KEY');
+      const [value, setValue] = React.useState('');
+      const [busy, setBusy] = React.useState(false);
+      const [message, setMessage] = React.useState('');
+      const [error, setError] = React.useState('');
+      const isEnv = mode === 'env';
+
+      function changeMode(next) {
+        setMode(next);
+        setMessage('');
+        setError('');
+        if (next === 'bearer') { setHeader('Authorization'); setScheme('Bearer '); }
+        else if (next === 'apiKey') { setHeader('X-Api-Key'); setScheme(''); }
+      }
+
+      async function save() {
+        if (value.trim() === '') { setError(t('auth.needValue')); return; }
+        setBusy(true);
+        setError('');
+        setMessage('');
+        try {
+          const result = await api.action('authSet', {
+            server: server.serverName,
+            auth: isEnv
+              ? { kind: 'env', name: name.trim(), value }
+              : { kind: 'header', header: header.trim() || 'Authorization', scheme: mode === 'bearer' ? scheme : '', value },
+          });
+          if (result?.applied === false) setError(`${t('auth.failed')}：${result.error ?? ''}`);
+          else setMessage(result?.runtimeOnly === true ? t('auth.savedRuntime') : t('auth.savedPersisted'));
+          setValue('');
+          onChanged?.();
+        } catch (err) {
+          setError(String(err?.message ?? err));
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      async function clear() {
+        setBusy(true);
+        setError('');
+        setMessage('');
+        try {
+          const result = await api.action('authClear', { server: server.serverName });
+          if (result?.applied === false) setError(`${t('auth.failed')}：${result.error ?? ''}`);
+          else setMessage(t('auth.cleared'));
+          onChanged?.();
+        } catch (err) {
+          setError(String(err?.message ?? err));
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      const statusText = auth.configured === true
+        ? `${t('auth.configured')} · ${auth.kind === 'env' ? auth.name : `${auth.header}${auth.scheme ? ` / ${auth.scheme.trim()}` : ''}`} · ${auth.masked}`
+        : t('auth.notConfigured');
+
+      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '7px', flex: '1 1 320px', minWidth: '0' } },
+        h('div', { style: styles.inlineRow },
+          h('span', { style: auth.configured === true ? styles.badgeOk : styles.hint }, statusText),
+          auth.configured === true
+            ? h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, disabled: busy, onClick: clear }, t('auth.clear'))
+            : null),
+        h('div', { style: styles.inlineRow },
+          h('select', {
+            style: styles.select,
+            value: mode,
+            'aria-label': t('auth.type'),
+            onChange: (event) => changeMode(event.target.value),
+          },
+            h('option', { value: 'bearer' }, t('auth.presetBearer')),
+            h('option', { value: 'apiKey' }, t('auth.presetApiKey')),
+            h('option', { value: 'env' }, t('auth.presetEnv'))),
+          isEnv
+            ? h('input', {
+              style: { ...styles.input, maxWidth: '150px' },
+              value: name,
+              placeholder: 'API_KEY',
+              'aria-label': t('auth.name'),
+              onChange: (event) => setName(event.target.value),
+            })
+            : h('input', {
+              style: { ...styles.input, maxWidth: '150px' },
+              value: header,
+              placeholder: 'Authorization',
+              'aria-label': t('auth.header'),
+              onChange: (event) => setHeader(event.target.value),
+            }),
+          mode === 'bearer'
+            ? h('input', {
+              style: { ...styles.input, maxWidth: '92px' },
+              value: scheme,
+              placeholder: 'Bearer ',
+              'aria-label': t('auth.scheme'),
+              onChange: (event) => setScheme(event.target.value),
+            })
+            : null,
+          h('input', {
+            style: { ...styles.input, flex: '1 1 160px', minWidth: '120px' },
+            type: 'password',
+            value,
+            placeholder: t('auth.valuePlaceholder'),
+            'aria-label': t('auth.value'),
+            autoComplete: 'off',
+            onChange: (event) => setValue(event.target.value),
+            onKeyDown: (event) => { if (event?.key === 'Enter') save(); },
+          }),
+          h('button', { type: 'button', className: 'mcpmm-btn', style: styles.rowButton, disabled: busy || value.trim() === '', onClick: save },
+            busy ? t('auth.saving') : t('auth.save'))),
+        inline.length > 0
+          ? h('span', { style: styles.hint }, t('auth.inlineHint').replace('{keys}', inline.join(', ')))
+          : null,
+        h('span', { style: styles.hint }, server?.origin === 'profile' ? t('auth.hintProfile') : t('auth.hint')),
+        error !== '' ? h('span', { style: styles.error }, error) : null,
+        message !== '' ? h('span', { style: styles.ok }, message) : null);
+    }
+
     function AppGroupCard({
       t, app, servers, collapsed, onToggle, renderServer, onRename, onRestore, busy,
     }) {
@@ -2479,7 +2665,7 @@ window.__ModuleLoader__.load({
 
     function ServerRow({
       t, server, prefs, pinned, probeResult, busy, prefsBusy, appLabel,
-      onToggle, onProbe, onEdit, onRemove, onPin, onTags, onNote, onOpenTool,
+      onToggle, onProbe, onEdit, onRemove, onPin, onTags, onNote, onOpenTool, onAuthChanged,
     }) {
       const [expanded, setExpanded] = React.useState(false);
       const [confirming, setConfirming] = React.useState(false);
@@ -2637,6 +2823,9 @@ window.__ModuleLoader__.load({
                   : h('div', { style: styles.inlineRow },
                     note !== '' ? h('span', { style: styles.noteBox }, note) : h('span', { style: styles.hint }, t('noteEmpty')),
                     h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: startNote }, note !== '' ? t('note.edit') : t('note.add')))),
+              h('div', { style: styles.rowDetailSection },
+                h('span', { style: styles.rowDetailLabel }, t('auth.title')),
+                h(AuthPanel, { t, server, onChanged: onAuthChanged })),
               h('div', { style: styles.rowDetailSection },
                 h('span', { style: styles.rowDetailLabel }, t('toolsLabel')),
                 toolNames.length > 0
@@ -2924,6 +3113,7 @@ window.__ModuleLoader__.load({
         onTags: (tags) => patchPrefs(server, { tags }, 'notice.tagsFailed'),
         onNote: (note) => patchPrefs(server, { note }, 'notice.noteFailed'),
         onOpenTool: (tool) => setSelection(tool),
+        onAuthChanged: () => { load(); },
       });
       const renderServer = (server, appLabel) => h(ServerRow, {
         ...rowHandlers(server),
@@ -2960,7 +3150,7 @@ window.__ModuleLoader__.load({
             style: toolsOpen ? { ...styles.button, ...styles.chipActive } : styles.button,
             'aria-pressed': toolsOpen === true,
             onClick: () => setToolsOpen((value) => !value),
-          }, t('tools.title')),
+          }, t('tools.center')),
           h('button', { type: 'button', className: 'mcpmm-btn', style: styles.button, onClick: () => setDoctorOpen((value) => !value), 'aria-expanded': doctorOpen === true }, t('doctor.run')),
           h('button', { type: 'button', className: 'mcpmm-btn', style: styles.button, onClick: load }, t('refresh'))));
 
