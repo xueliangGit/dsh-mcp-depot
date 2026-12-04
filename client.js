@@ -79,6 +79,11 @@ window.__ModuleLoader__.load({
       status: { connected: '已连接', disabled: '已停用', 'no-tools': '无工具', failed: '加载失败', 'not-provisioned': '未生效' },
       origin: { profile: '自定义', managed: '面板新增', market: '市场' },
       filter: { origin: '来源', all: '全部', tags: '标签', clear: '清除标签筛选', matched: '{count} 个匹配' },
+      listHead: { server: '服务', status: '状态', actions: '操作' },
+      rowDetail: { show: '详情', hide: '收起' },
+      toolsLabel: '工具',
+      tagsEmpty: '暂无自定义标签',
+      noteEmpty: '暂无备注',
       tagHint: { category: '分类', vendor: '厂商' },
       panel: { label: 'MCP 中心', title: 'MCP 中心' },
       tabs: { list: '清单', market: '市场', sources: '目录源' },
@@ -367,6 +372,11 @@ window.__ModuleLoader__.load({
       status: { connected: 'Connected', disabled: 'Disabled', 'no-tools': 'No tools', failed: 'Failed', 'not-provisioned': 'Not provisioned' },
       origin: { profile: 'custom', managed: 'panel', market: 'market' },
       filter: { origin: 'Source', all: 'All', tags: 'Tags', clear: 'Clear tag filters', matched: '{count} matched' },
+      listHead: { server: 'Server', status: 'Status', actions: 'Actions' },
+      rowDetail: { show: 'Details', hide: 'Hide' },
+      toolsLabel: 'Tools',
+      tagsEmpty: 'No custom tags',
+      noteEmpty: 'No note',
       tagHint: { category: 'Category', vendor: 'Vendor' },
       panel: { label: 'MCP Hub', title: 'MCP Hub' },
       tabs: { list: 'Servers', market: 'Market', sources: 'Sources' },
@@ -649,255 +659,288 @@ window.__ModuleLoader__.load({
      * 在 v0.2.x 主题里已不存在，会退化成写死的灰度，这正是面板看起来「脏、糙」的主要原因。
      */
     const styles = {
-      root: { display: 'flex', flexDirection: 'column', gap: '14px', maxWidth: '960px', color: 'var(--dsw-alias-label-primary)', fontSize: '13px', lineHeight: '20px' },
-      header: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '16px', paddingBottom: '14px', borderBottom: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.16))' },
-      headerMain: { display: 'flex', alignItems: 'flex-start', gap: '12px', minWidth: 0 },
-      headerText: { minWidth: 0 },
-      headerActions: { display: 'flex', alignItems: 'center', gap: '8px', flex: 'none' },
-      brandMark: {
-        width: '34px', height: '34px', borderRadius: '10px', display: 'grid', placeItems: 'center', flex: 'none',
-        background: 'color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 14%, transparent)',
-        color: 'var(--dsw-alias-brand-primary, #4d6bfe)', fontSize: '10.5px', fontWeight: 700, letterSpacing: '.05em',
+      // ── 容器 ──────────────────────────────────────────────────
+      root: {
+        display: 'flex', flexDirection: 'column', gap: '14px', width: '100%', maxWidth: '1320px',
+        color: 'var(--dsw-alias-label-primary)', fontSize: '13.5px', lineHeight: '21px',
+        letterSpacing: '0', WebkitFontSmoothing: 'antialiased',
       },
-      title: { margin: 0, fontSize: '18px', lineHeight: '24px', fontWeight: 650, letterSpacing: '-.01em' },
-      subtitle: { margin: '4px 0 0', fontSize: '12px', lineHeight: '18px', color: 'var(--dsw-alias-label-secondary)', maxWidth: '640px' },
+      // ── 页头 ──────────────────────────────────────────────────
+      pageHeader: { display: 'flex', alignItems: 'center', gap: '12px', padding: '2px 0 0' },
+      pageTitleWrap: { display: 'flex', flexDirection: 'column', gap: '1px', minWidth: '0', flex: '1 1 auto' },
+      pageActions: { display: 'flex', alignItems: 'center', gap: '8px', flex: '0 0 auto' },
+      brandMark: {
+        width: '34px', height: '34px', flex: '0 0 auto', borderRadius: '12px', display: 'grid', placeItems: 'center',
+        background: 'color-mix(in srgb, var(--mcpmm-brand) 13%, transparent)', color: 'var(--mcpmm-brand)',
+      },
+      header: { display: 'flex', alignItems: 'flex-start', gap: '12px' },
+      headerMain: { display: 'flex', alignItems: 'center', gap: '12px', flex: '1 1 auto', minWidth: '0' },
+      headerText: { display: 'flex', flexDirection: 'column', gap: '2px', minWidth: '0' },
+      headerActions: { display: 'flex', alignItems: 'center', gap: '8px', flex: '0 0 auto' },
+      title: { fontSize: '18px', lineHeight: '26px', fontWeight: '650', letterSpacing: '-.012em' },
+      subtitle: { fontSize: '12px', lineHeight: '18px', color: 'var(--mcpmm-text-2)', fontWeight: '400' },
+      sectionHead: { display: 'flex', alignItems: 'baseline', gap: '8px', minWidth: '0' },
+      panelTitle: { fontSize: '13.5px', fontWeight: '600', lineHeight: '20px' },
+
+      // ── 控件 ──────────────────────────────────────────────────
       button: {
-        appearance: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px',
-        border: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.2))',
-        background: 'var(--dsw-alias-bg-layer-1, rgba(127,127,127,.06))',
-        color: 'inherit', borderRadius: '9px', padding: '0 11px', height: '29px', fontSize: '12px', lineHeight: '1',
-        cursor: 'pointer', font: 'inherit', whiteSpace: 'nowrap', boxSizing: 'border-box',
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
+        height: '29px', padding: '0 11px', borderRadius: '8px', cursor: 'pointer',
+        border: '1px solid var(--mcpmm-border)', background: 'var(--mcpmm-bg-1)',
+        color: 'var(--mcpmm-text)', fontSize: '12px', fontWeight: '550', whiteSpace: 'nowrap',
       },
       primaryButton: {
-        appearance: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px',
-        border: '1px solid transparent', background: 'var(--dsw-alias-label-primary, #111)', color: 'var(--dsw-alias-bg-base, #fff)',
-        borderRadius: '9px', padding: '0 12px', height: '29px', fontSize: '12px', lineHeight: '1', fontWeight: 600,
-        cursor: 'pointer', font: 'inherit', whiteSpace: 'nowrap', boxSizing: 'border-box',
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
+        height: '29px', padding: '0 12px', borderRadius: '8px', cursor: 'pointer',
+        border: '1px solid transparent', background: 'var(--mcpmm-text)',
+        color: 'var(--mcpmm-bg-base)', fontSize: '12px', fontWeight: '600', whiteSpace: 'nowrap',
+      },
+      link: {
+        display: 'inline-flex', alignItems: 'center', gap: '4px', height: '24px', padding: '0 2px',
+        border: '0', background: 'transparent', color: 'var(--mcpmm-text-2)',
+        fontSize: '12px', fontWeight: '500', cursor: 'pointer',
       },
       chip: {
-        appearance: 'none', display: 'inline-flex', alignItems: 'center', gap: '5px', height: '26px',
-        border: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.2))', background: 'transparent',
-        color: 'var(--dsw-alias-label-secondary)', borderRadius: '999px', padding: '0 10px', fontSize: '11.5px',
-        cursor: 'pointer', font: 'inherit', whiteSpace: 'nowrap',
+        display: 'inline-flex', alignItems: 'center', gap: '5px', height: '26px', padding: '0 10px',
+        borderRadius: '999px', border: '1px solid var(--mcpmm-border)', background: 'transparent',
+        color: 'var(--mcpmm-text-2)', fontSize: '12px', fontWeight: '500', cursor: 'pointer',
+        whiteSpace: 'nowrap',
       },
       chipActive: {
-        appearance: 'none', display: 'inline-flex', alignItems: 'center', gap: '5px', height: '26px',
-        border: '1px solid color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 55%, transparent)',
-        background: 'color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 12%, transparent)',
-        color: 'var(--dsw-alias-brand-primary, #4d6bfe)', borderRadius: '999px', padding: '0 10px',
-        fontSize: '11.5px', fontWeight: 550, cursor: 'pointer', font: 'inherit', whiteSpace: 'nowrap',
+        borderColor: 'var(--mcpmm-border-strong)', background: 'var(--mcpmm-bg-2)', color: 'var(--mcpmm-text)',
+        fontWeight: '600',
       },
-      toolbar: {
-        display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', padding: '10px 12px',
-        border: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.16))', borderRadius: '12px',
-        background: 'var(--dsw-alias-bg-layer-1, rgba(127,127,127,.05))',
+      segmented: {
+        display: 'inline-flex', alignItems: 'center', gap: '2px', padding: '3px', borderRadius: '8px',
+        background: 'var(--mcpmm-bg-1)', border: '1px solid var(--mcpmm-border)',
       },
       input: {
-        font: 'inherit', fontSize: '12.5px', color: 'inherit', background: 'var(--dsw-alias-bg-base, transparent)',
-        border: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.2))', borderRadius: '9px',
-        padding: '0 10px', height: '30px', minWidth: 0, boxSizing: 'border-box',
+        width: '100%', height: '30px', padding: '0 10px', borderRadius: '8px',
+        border: '1px solid var(--mcpmm-border)', background: 'var(--mcpmm-bg-base)',
+        color: 'var(--mcpmm-text)', fontSize: '12px', outline: 'none',
       },
       textarea: {
-        font: 'inherit', fontSize: '12px', lineHeight: '1.6', color: 'inherit', background: 'var(--dsw-alias-bg-base, transparent)',
-        border: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.2))', borderRadius: '9px',
-        padding: '8px 10px', width: '100%', boxSizing: 'border-box', resize: 'vertical',
+        width: '100%', minHeight: '92px', padding: '8px 10px', borderRadius: '8px',
+        border: '1px solid var(--mcpmm-border)', background: 'var(--mcpmm-bg-base)',
+        color: 'var(--mcpmm-text)', fontSize: '12px', lineHeight: '19px', outline: 'none',
+        resize: 'vertical', fontFamily: 'inherit',
       },
-      summary: { fontSize: '11.5px', color: 'var(--dsw-alias-label-secondary)' },
-      hint: { fontSize: '11.5px', lineHeight: '18px', color: 'var(--dsw-alias-label-secondary)', margin: 0 },
-      error: { fontSize: '11.5px', lineHeight: '18px', color: 'var(--dsw-alias-state-error-primary, #d0563b)', margin: 0, whiteSpace: 'pre-wrap' },
-      ok: { fontSize: '11.5px', lineHeight: '18px', color: 'var(--dsw-alias-state-success-primary, #2f9e6e)', margin: 0, whiteSpace: 'pre-wrap' },
-      warning: { fontSize: '11.5px', lineHeight: '18px', color: 'var(--dsw-alias-state-warn-primary, #d08b24)', margin: 0, whiteSpace: 'pre-wrap' },
-      table: { display: 'flex', flexDirection: 'column' },
-      row: { borderBottom: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.12))' },
-      rowMain: { display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: '8px 12px', padding: '12px 14px' },
-      rowIdentity: { flex: '1 1 230px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '3px' },
-      rowNameLine: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 },
-      rowMetaLine: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 10px', minWidth: 0 },
-      rowMetaChip: {
-        fontFamily: FONT_MONO, fontSize: '10px', lineHeight: '16px', padding: '0 6px', borderRadius: '5px',
-        background: 'var(--dsw-alias-bg-layer-2, rgba(127,127,127,.12))', color: 'var(--dsw-alias-label-secondary)',
-      },
-      rowMetaText: { fontSize: '11px', color: 'var(--dsw-alias-label-secondary)' },
-      rowStatus: { flex: '0 0 auto', paddingTop: '1px' },
-      rowActionsCell: { flex: '0 0 auto', marginLeft: 'auto', display: 'flex', alignItems: 'center' },
-      serverName: { fontWeight: 600, fontSize: '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-      endpoint: { fontFamily: FONT_MONO, fontSize: '10.5px', lineHeight: '16px', color: 'var(--dsw-alias-label-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: '0 1 auto', minWidth: 0 },
-      badge: {
-        display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11.5px', fontWeight: 550,
-        whiteSpace: 'nowrap', borderRadius: '999px', padding: '2px 8px', border: '1px solid transparent',
-      },
-      dot: { width: '6px', height: '6px', borderRadius: '50%', flex: 'none' },
-      tag: {
-        display: 'inline-flex', alignItems: 'center', fontSize: '10.5px', lineHeight: '16px', padding: '0 7px',
-        borderRadius: '999px', border: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.2))',
-        color: 'var(--dsw-alias-label-secondary)', marginLeft: 0, flex: 'none',
-      },
-      link: { appearance: 'none', border: 0, background: 'transparent', padding: 0, fontSize: '11.5px', color: 'var(--dsw-alias-label-secondary)', cursor: 'pointer', font: 'inherit', textDecoration: 'none' },
-      toolList: { display: 'flex', flexWrap: 'wrap', gap: '6px', padding: '0 14px 12px' },
-      toolChip: {
-        font: 'inherit', fontSize: '10.5px', lineHeight: '18px', padding: '1px 8px', borderRadius: '7px',
-        background: 'var(--dsw-alias-bg-layer-2, rgba(127,127,127,.1))', fontFamily: FONT_MONO,
-        border: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.16))', color: 'inherit', cursor: 'pointer',
-      },
-      actions: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '4px' },
-      rowButton: { height: '26px', padding: '0 8px', fontSize: '11px' },
       switchButton: {
-        appearance: 'none', border: '1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.28))', borderRadius: '999px',
-        width: '36px', height: '20px', padding: 0, cursor: 'pointer', position: 'relative', background: 'transparent', flex: 'none',
+        position: 'relative', width: '36px', height: '20px', flex: '0 0 auto', padding: '0',
+        borderRadius: '999px', cursor: 'pointer', border: '1px solid var(--mcpmm-border)',
       },
-      knob: { position: 'absolute', top: '2px', width: '14px', height: '14px', borderRadius: '50%', transition: 'left .16s ease' },
-      panel: {
-        border: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.16))', borderRadius: '14px', padding: '16px',
-        display: 'flex', flexDirection: 'column', gap: '12px', background: 'var(--dsw-alias-bg-layer-1, rgba(127,127,127,.05))',
+      knob: {
+        position: 'absolute', top: '2px', width: '14px', height: '14px', borderRadius: '50%',
+        transition: 'left .16s ease, background-color .16s ease',
       },
-      panelTitle: { margin: 0, fontSize: '14px', fontWeight: 600, lineHeight: '20px' },
-      field: { display: 'flex', flexDirection: 'column', gap: '6px' },
-      fieldRow: { display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end' },
-      label: { fontSize: '11.5px', fontWeight: 500, color: 'var(--dsw-alias-label-secondary)' },
-      code: {
-        fontFamily: FONT_MONO, fontSize: '11px', lineHeight: '1.55', whiteSpace: 'pre-wrap', margin: 0, maxHeight: '260px',
-        overflow: 'auto', background: 'var(--dsw-alias-bg-layer-2, rgba(127,127,127,.08))',
-        border: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.16))', borderRadius: '10px', padding: '10px 12px',
+      star: {
+        border: '0', background: 'transparent', padding: '0 1px', cursor: 'pointer',
+        fontSize: '13.5px', lineHeight: '1', color: 'var(--mcpmm-text-2)',
       },
-      candidateList: { display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '220px', overflow: 'auto' },
-      candidate: { display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px' },
-      // v0.3 新增
-      star: { appearance: 'none', border: 0, background: 'transparent', padding: '0 2px', font: 'inherit', fontSize: '15px', lineHeight: '18px', cursor: 'pointer', flex: 'none' },
-      health: {
-        display: 'flex', flexDirection: 'column', gap: '12px', padding: '14px',
-        border: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.16))', borderRadius: '14px',
-        background: 'var(--dsw-alias-bg-layer-1, rgba(127,127,127,.05))',
-      },
-      healthTop: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px' },
-      healthRow: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' },
-      rateText: { fontSize: '11.5px', color: 'var(--dsw-alias-label-secondary)' },
-      healthSpacer: { flex: '1 1 auto' },
-      autoProbe: { display: 'inline-flex', alignItems: 'center', gap: '8px' },
-      statRow: { display: 'flex', flexWrap: 'wrap', gap: '8px' },
-      statTile: {
-        appearance: 'none', font: 'inherit', display: 'inline-flex', alignItems: 'center', gap: '8px',
-        border: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.16))',
-        background: 'var(--dsw-alias-bg-base, transparent)', color: 'inherit', borderRadius: '10px',
-        padding: '6px 11px', cursor: 'pointer', textAlign: 'left',
-      },
-      statTileActive: {
-        borderColor: 'var(--dsw-alias-brand-primary, #4d6bfe)',
-        background: 'color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 10%, transparent)',
-      },
-      statCount: { fontSize: '15px', lineHeight: '18px', fontWeight: 650, fontVariantNumeric: 'tabular-nums' },
-      statLabel: { display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11px', color: 'var(--dsw-alias-label-secondary)' },
-      history: { display: 'inline-flex', gap: '3px', alignItems: 'center', marginTop: '4px', flexWrap: 'wrap' },
-      historyDot: { width: '6px', height: '6px', borderRadius: '50%', display: 'inline-block', flex: 'none' },
-      tagRow: { display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px', marginTop: '2px' },
-      noteBox: { fontSize: '11.5px', color: 'var(--dsw-alias-label-secondary)', whiteSpace: 'pre-wrap', margin: '2px 0 0' },
-      inlineRow: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' },
-      advanced: { display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.14))', paddingTop: '10px' },
-      toolRow: {
-        display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left', alignItems: 'flex-start',
-        appearance: 'none', border: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.16))',
-        background: 'var(--dsw-alias-bg-base, transparent)', color: 'inherit', borderRadius: '10px',
-        padding: '7px 10px', cursor: 'pointer', font: 'inherit', width: '100%', boxSizing: 'border-box',
-      },
-      toolRowName: { fontFamily: FONT_MONO, fontSize: '11.5px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' },
-      toolListBox: { display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '360px', overflow: 'auto' },
-      overlay: {
-        position: 'fixed', inset: 0, background: 'rgba(8, 10, 16, .55)', backdropFilter: 'blur(6px)',
-        WebkitBackdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-        zIndex: 1000, padding: '24px', boxSizing: 'border-box',
-      },
-      drawer: {
-        width: 'min(820px, 92vw)', maxHeight: '88vh', overflow: 'auto', boxSizing: 'border-box',
-        background: 'var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-layer-1, #1c1d22))', color: 'var(--dsw-alias-label-primary)',
-        border: '1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.3))', borderRadius: '16px', padding: '20px',
-        display: 'flex', flexDirection: 'column', gap: '12px', boxShadow: '0 28px 80px rgba(0,0,0,.42)',
-      },
-      drawerHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' },
-      resultPre: {
-        fontFamily: FONT_MONO, fontSize: '11.5px', lineHeight: '1.6', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
-        margin: 0, maxHeight: '340px', overflow: 'auto', background: 'var(--dsw-alias-bg-layer-2, rgba(127,127,127,.1))',
-        border: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.16))', borderRadius: '10px', padding: '10px 12px',
-      },
-      scopeRow: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px', fontSize: '12px' },
-      notice: { fontSize: '12px', padding: '8px 12px', borderRadius: '10px', margin: 0 },
-      // v0.4 按应用视图
-      viewBar: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', rowGap: '8px' },
-      viewGroup: { display: 'inline-flex', alignItems: 'center', gap: '6px' },
-      segmented: {
-        display: 'inline-flex', alignItems: 'center', gap: '2px', padding: '3px', borderRadius: '10px',
-        background: 'var(--dsw-alias-bg-layer-2, rgba(127,127,127,.1))',
-        border: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.14))',
-      },
-      filterChips: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' },
-      groupCard: { border: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.16))', borderRadius: '14px', background: 'var(--dsw-alias-bg-layer-1, rgba(127,127,127,.05))', overflow: 'hidden' },
-      groupHeader: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '10px 12px' },
-      groupToggle: {
-        appearance: 'none', border: 0, background: 'transparent', color: 'inherit', cursor: 'pointer',
-        font: 'inherit', display: 'flex', alignItems: 'center', gap: '10px', padding: 0, textAlign: 'left',
-        flex: '1 1 auto', minWidth: 0,
-      },
-      groupIcon: { width: '30px', height: '30px', borderRadius: '9px', display: 'grid', placeItems: 'center', background: 'var(--dsw-alias-bg-layer-2, rgba(127,127,127,.1))', fontSize: '16px', lineHeight: '1', flex: 'none' },
-      groupText: { display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 },
-      groupNameRow: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 },
-      groupMetaRow: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '7px' },
-      groupName: { fontWeight: 600, fontSize: '13.5px', lineHeight: '19px' },
-      groupMeta: { fontSize: '11px', color: 'var(--dsw-alias-label-secondary)' },
-      chevron: { fontSize: '11px', color: 'var(--dsw-alias-label-secondary)', marginLeft: '6px', flex: 'none', width: '12px', textAlign: 'center' },
-      groupBody: { borderTop: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.12))', padding: 0 },
-      renameRow: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', padding: '0 12px 12px' },
-      emptyState: {
-        display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', padding: '32px 16px',
-        border: '1px dashed var(--dsw-alias-border-l2, rgba(127,127,127,.3))', borderRadius: '14px',
-        color: 'var(--dsw-alias-label-secondary)', textAlign: 'center',
-      },
-      emptyIcon: { fontSize: '22px', lineHeight: '26px', opacity: 0.85 },
-      emptyText: { margin: 0, fontSize: '12.5px', lineHeight: '19px' },
-      // v0.5 体检
-      findingRow: {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '4px',
-        padding: '10px 12px',
-        borderRadius: '10px',
-        border: '1px solid var(--dsw-alias-border-l1, rgba(127,127,127,.16))',
-        background: 'var(--dsw-alias-bg-layer-1, transparent)',
-      },
-      findingTitle: {
-        minWidth: 0,
-        fontSize: '13px',
-        fontWeight: 600,
-        color: 'var(--dsw-alias-label-primary)',
-        overflowWrap: 'anywhere',
-      },
-      findingFix: { margin: 0, fontSize: '12px', lineHeight: '18px', color: 'var(--dsw-alias-label-secondary, inherit)', overflowWrap: 'anywhere' },
-      findingDetail: {
-        margin: 0,
-        fontSize: '11.5px',
-        lineHeight: '18px',
-        color: 'var(--dsw-alias-label-secondary)',
-        overflowWrap: 'anywhere',
-      },
-      findingList: {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '6px',
-        maxHeight: '420px',
-        overflowY: 'auto',
-        paddingRight: '2px',
-      },
-      severityBadge: {
-        flex: 'none',
-        fontSize: '11px',
-        fontWeight: 600,
-        lineHeight: '16px',
-        padding: '1px 7px',
-        borderRadius: '999px',
-        border: '1px solid currentColor',
-      },
-    };
 
+      // ── 统计条 ────────────────────────────────────────────────
+      statStrip: {
+        display: 'flex', alignItems: 'center', gap: '2px', flexWrap: 'wrap',
+        padding: '6px', borderRadius: '12px',
+        background: 'var(--mcpmm-bg-1)', border: '1px solid var(--mcpmm-border)',
+      },
+      statItem: {
+        display: 'inline-flex', alignItems: 'center', gap: '7px', height: '28px', padding: '0 10px',
+        borderRadius: '8px', border: '1px solid transparent', background: 'transparent',
+        color: 'var(--mcpmm-text-2)', fontSize: '12px', fontWeight: '500', cursor: 'pointer',
+        whiteSpace: 'nowrap',
+      },
+      statItemActive: {
+        background: 'var(--mcpmm-bg-base)', borderColor: 'var(--mcpmm-border)', color: 'var(--mcpmm-text)',
+        fontWeight: '600',
+      },
+      statCount: { fontSize: '13.5px', fontWeight: '650', color: 'var(--mcpmm-text)', fontVariantNumeric: 'tabular-nums' },
+      statLabel: { fontSize: '12px' },
+      statDivider: { width: '1px', height: '16px', background: 'var(--mcpmm-border)', margin: '0 5px', flex: '0 0 auto' },
+      statSpacer: { flex: '1 1 auto', minWidth: '8px' },
+      rateText: { fontSize: '12px', color: 'var(--mcpmm-text-2)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' },
+      autoProbe: { display: 'inline-flex', alignItems: 'center', gap: '7px', fontSize: '12px', color: 'var(--mcpmm-text-2)', paddingRight: '4px' },
+      // 兼容旧键名（HealthBar 旧结构）
+      health: { display: 'flex', flexDirection: 'column', gap: '10px', padding: '12px 14px', border: '1px solid var(--mcpmm-border)', borderRadius: '12px', background: 'var(--mcpmm-bg-1)' },
+      healthTop: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' },
+      healthRow: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' },
+      healthSpacer: { flex: '1 1 auto' },
+      statRow: { display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' },
+      statTile: { display: 'inline-flex', alignItems: 'center', gap: '7px', height: '28px', padding: '0 10px', borderRadius: '8px', border: '1px solid transparent', background: 'transparent', color: 'var(--mcpmm-text-2)', fontSize: '12px', cursor: 'pointer' },
+      statTileActive: { background: 'var(--mcpmm-bg-base)', borderColor: 'var(--mcpmm-border)', color: 'var(--mcpmm-text)' },
+
+      // ── 工具条 / 筛选 ──────────────────────────────────────────
+      toolbar: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' },
+      filterBar: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', minWidth: '0' },
+      filterLabel: { fontSize: '12px', color: 'var(--mcpmm-text-2)', fontWeight: '550', whiteSpace: 'nowrap' },
+      filterChips: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', minWidth: '0' },
+      searchBox: { position: 'relative', display: 'flex', alignItems: 'center', flex: '1 1 240px', maxWidth: '340px', minWidth: '190px' },
+      searchInput: {
+        width: '100%', height: '30px', padding: '0 10px 0 30px', borderRadius: '8px',
+        border: '1px solid var(--mcpmm-border)', background: 'var(--mcpmm-bg-base)',
+        color: 'var(--mcpmm-text)', fontSize: '12px', outline: 'none',
+      },
+      searchIcon: {
+        position: 'absolute', left: '9px', top: '0', height: '30px', display: 'flex', alignItems: 'center',
+        color: 'var(--mcpmm-text-2)', pointerEvents: 'none', opacity: '.8',
+      },
+      viewBar: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', minWidth: '0' },
+      viewGroup: { display: 'inline-flex', alignItems: 'center', gap: '2px', padding: '3px', borderRadius: '8px', background: 'var(--mcpmm-bg-1)', border: '1px solid var(--mcpmm-border)' },
+
+      // ── 列表 ──────────────────────────────────────────────────
+      listCard: {
+        display: 'flex', flexDirection: 'column', border: '1px solid var(--mcpmm-border)',
+        borderRadius: '12px', overflow: 'hidden', background: 'var(--mcpmm-bg-base)',
+      },
+      listHead: {
+        display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 96px auto', gap: '12px', alignItems: 'center',
+        padding: '7px 14px', borderBottom: '1px solid var(--mcpmm-border)', background: 'var(--mcpmm-bg-1)',
+      },
+      listHeadCell: { fontSize: '12px', fontWeight: '600', color: 'var(--mcpmm-text-2)', letterSpacing: '.02em' },
+      table: { display: 'flex', flexDirection: 'column' },
+      row: { borderBottom: '1px solid var(--mcpmm-border)', background: 'transparent' },
+      rowGrid: {
+        display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 96px auto', gap: '12px', alignItems: 'center',
+        padding: '10px 14px',
+      },
+      rowMain: { display: 'flex', alignItems: 'flex-start', gap: '10px', flexWrap: 'wrap', padding: '10px 14px' },
+      rowMainCell: { display: 'flex', flexDirection: 'column', gap: '3px', minWidth: '0' },
+      rowIdentity: { display: 'flex', flexDirection: 'column', gap: '3px', flex: '1 1 230px', minWidth: '0' },
+      rowNameLine: { display: 'flex', alignItems: 'center', gap: '7px', minWidth: '0', flexWrap: 'wrap' },
+      rowMetaLine: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: '0', flexWrap: 'wrap' },
+      rowMetaText: { fontSize: '12px', color: 'var(--mcpmm-text-2)', whiteSpace: 'nowrap' },
+      rowMetaChip: {
+        fontFamily: FONT_MONO, fontSize: '11px', lineHeight: '15px', padding: '0 6px', borderRadius: '6px',
+        border: '1px solid var(--mcpmm-border)', color: 'var(--mcpmm-text-2)', whiteSpace: 'nowrap',
+      },
+      rowStatus: { display: 'flex', alignItems: 'center', justifyContent: 'flex-start' },
+      rowStatusCell: { display: 'flex', alignItems: 'center', justifyContent: 'flex-start' },
+      rowActionsCell: { display: 'flex', alignItems: 'center', gap: '4px', justifyContent: 'flex-end', flexWrap: 'wrap' },
+      rowActionCluster: { display: 'flex', alignItems: 'center', gap: '4px', justifyContent: 'flex-end' },
+      rowButton: {
+        display: 'inline-flex', alignItems: 'center', height: '26px', padding: '0 8px', borderRadius: '8px',
+        border: '1px solid transparent', background: 'transparent', color: 'var(--mcpmm-text-2)',
+        fontSize: '12px', fontWeight: '500', cursor: 'pointer', whiteSpace: 'nowrap',
+      },
+      actions: { display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' },
+      serverName: { fontSize: '13.5px', fontWeight: '600', letterSpacing: '-.005em', whiteSpace: 'nowrap' },
+      endpoint: { fontFamily: FONT_MONO, fontSize: '11px', color: 'var(--mcpmm-text-2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '420px' },
+      inlineRow: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', minWidth: '0' },
+
+      // ── 徽标 / 标签 ───────────────────────────────────────────
+      badge: {
+        display: 'inline-flex', alignItems: 'center', gap: '5px', height: '21px', padding: '0 8px',
+        borderRadius: '999px', border: '1px solid transparent', fontSize: '12px', fontWeight: '550',
+        whiteSpace: 'nowrap',
+      },
+      dot: { width: '6px', height: '6px', borderRadius: '50%', flex: '0 0 auto' },
+      tag: {
+        display: 'inline-flex', alignItems: 'center', height: '19px', padding: '0 7px', borderRadius: '999px',
+        background: 'var(--mcpmm-bg-2)', color: 'var(--mcpmm-text-2)', fontSize: '11px', fontWeight: '500',
+        whiteSpace: 'nowrap', border: '1px solid transparent',
+      },
+      tagRow: { display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', minWidth: '0' },
+      history: { display: 'inline-flex', alignItems: 'center', gap: '3px' },
+      historyDot: { width: '5px', height: '5px', borderRadius: '50%' },
+      severityBadge: { fontSize: '11px', fontWeight: '600', padding: '0 7px', lineHeight: '18px', borderRadius: '999px', border: '1px solid currentColor' },
+
+      // ── 分组 ──────────────────────────────────────────────────
+      groupCard: { display: 'flex', flexDirection: 'column', border: '1px solid var(--mcpmm-border)', borderRadius: '12px', overflow: 'hidden', background: 'var(--mcpmm-bg-base)' },
+      groupHeader: { display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 12px' },
+      groupToggle: { display: 'flex', alignItems: 'center', gap: '9px', flex: '1 1 auto', minWidth: '0', border: '0', background: 'transparent', color: 'inherit', cursor: 'pointer', padding: '0', textAlign: 'left' },
+      groupIcon: { width: '26px', height: '26px', flex: '0 0 auto', borderRadius: '8px', display: 'grid', placeItems: 'center', background: 'var(--mcpmm-bg-2)', fontSize: '13.5px' },
+      groupText: { display: 'flex', flexDirection: 'column', gap: '1px', minWidth: '0' },
+      groupNameRow: { display: 'flex', alignItems: 'center', gap: '6px', minWidth: '0' },
+      groupName: { fontSize: '13.5px', fontWeight: '600', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+      groupMetaRow: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' },
+      groupMeta: { fontSize: '12px', color: 'var(--mcpmm-text-2)', whiteSpace: 'nowrap' },
+      chevron: { fontSize: '10px', color: 'var(--mcpmm-text-2)', lineHeight: '1' },
+      groupBody: { borderTop: '1px solid var(--mcpmm-border)' },
+      renameRow: { display: 'flex', alignItems: 'center', gap: '6px', padding: '0 12px 10px' },
+
+      // ── 面板 ──────────────────────────────────────────────────
+      panel: { display: 'flex', flexDirection: 'column', gap: '10px', padding: '14px', borderRadius: '12px', border: '1px solid var(--mcpmm-border)', background: 'var(--mcpmm-bg-1)' },
+      field: { display: 'flex', flexDirection: 'column', gap: '5px', minWidth: '0' },
+      fieldRow: { display: 'flex', alignItems: 'flex-end', gap: '8px', flexWrap: 'wrap' },
+      label: { fontSize: '12px', fontWeight: '550', color: 'var(--mcpmm-text-2)' },
+      hint: { fontSize: '12px', lineHeight: '17px', color: 'var(--mcpmm-text-2)' },
+      summary: { fontSize: '12px', color: 'var(--mcpmm-text-2)' },
+      noteBox: { fontSize: '12px', lineHeight: '18px', color: 'var(--mcpmm-text-2)', whiteSpace: 'pre-wrap' },
+      code: { fontFamily: FONT_MONO, fontSize: '11px', lineHeight: '17px', margin: '0', maxHeight: '260px', overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all' },
+      resultPre: { fontFamily: FONT_MONO, fontSize: '12px', lineHeight: '18px', margin: '0', maxHeight: '340px', overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all' },
+      notice: { display: 'flex', alignItems: 'flex-start', gap: '7px', padding: '8px 11px', borderRadius: '8px', fontSize: '12px', lineHeight: '18px', border: '1px solid transparent' },
+      ok: { fontSize: '12px', lineHeight: '18px', color: 'var(--mcpmm-success)' },
+      warning: { fontSize: '12px', lineHeight: '18px', color: 'var(--mcpmm-warn)' },
+      error: { fontSize: '12px', lineHeight: '18px', color: 'var(--mcpmm-error)' },
+
+      // ── 空态 / 页脚 ───────────────────────────────────────────
+      emptyState: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', padding: '40px 16px', border: '1px dashed var(--mcpmm-border)', borderRadius: '11px' },
+      emptyIcon: { fontSize: '22px', lineHeight: '1', opacity: '.55' },
+      emptyText: { fontSize: '12px', color: 'var(--mcpmm-text-2)', textAlign: 'center' },
+      footerNote: { display: 'flex', flexWrap: 'wrap', gap: '4px 14px', fontSize: '11px', lineHeight: '16px', color: 'var(--mcpmm-text-2)', opacity: '.82' },
+
+      // ── 工具中心 ──────────────────────────────────────────────
+      toolList: { display: 'flex', flexWrap: 'wrap', gap: '5px', padding: '2px 14px 12px' },
+      toolChip: {
+        display: 'inline-flex', alignItems: 'center', height: '23px', padding: '0 7px', borderRadius: '6px',
+        border: '1px solid var(--mcpmm-border)', background: 'transparent', color: 'var(--mcpmm-text-2)',
+        fontFamily: FONT_MONO, fontSize: '11px', cursor: 'pointer', whiteSpace: 'nowrap',
+      },
+      toolListBox: { display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '360px', overflow: 'auto' },
+      toolRow: { display: 'flex', alignItems: 'center', gap: '8px', width: '100%', padding: '6px 9px', borderRadius: '8px', border: '1px solid transparent', background: 'transparent', color: 'var(--mcpmm-text)', cursor: 'pointer', textAlign: 'left' },
+      toolRowName: { fontFamily: FONT_MONO, fontSize: '12px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+      candidateList: { display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '300px', overflow: 'auto' },
+      candidate: { display: 'flex', alignItems: 'center', gap: '8px', padding: '5px 8px', borderRadius: '8px', border: '1px solid transparent', background: 'transparent', color: 'var(--mcpmm-text)', cursor: 'pointer', textAlign: 'left', fontSize: '12px' },
+      advanced: { display: 'flex', flexDirection: 'column', gap: '10px' },
+      scopeRow: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' },
+
+      // ── 市场 ──────────────────────────────────────────────────
+      marketGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(244px, 1fr))', gap: '10px' },
+      marketCard: {
+        display: 'flex', flexDirection: 'column', gap: '7px', padding: '12px 13px', borderRadius: '12px',
+        border: '1px solid var(--mcpmm-border)', background: 'var(--mcpmm-bg-base)', minWidth: '0',
+      },
+      marketCardHead: { display: 'flex', alignItems: 'center', gap: '9px', minWidth: '0' },
+      marketAvatar: { width: '26px', height: '26px', flex: '0 0 auto', borderRadius: '8px', display: 'grid', placeItems: 'center', background: 'var(--mcpmm-bg-2)', fontSize: '13.5px' },
+      marketName: { fontSize: '13.5px', fontWeight: '600', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+      marketVendor: { fontSize: '11px', color: 'var(--mcpmm-text-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+      marketSummary: { fontSize: '12px', lineHeight: '18px', color: 'var(--mcpmm-text-2)', display: '-webkit-box', WebkitLineClamp: '2', WebkitBoxOrient: 'vertical', overflow: 'hidden', minHeight: '36px' },
+      marketFoot: { display: 'flex', alignItems: 'center', gap: '6px', marginTop: 'auto' },
+      marketSpacer: { flex: '1 1 auto' },
+
+      // ── 抽屉 / 覆盖层 ─────────────────────────────────────────
+      overlay: { position: 'fixed', inset: '0', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', background: 'rgba(8,10,16,.5)', backdropFilter: 'blur(6px)', zIndex: '60' },
+      drawer: { display: 'flex', flexDirection: 'column', gap: '12px', width: 'min(820px, 92vw)', maxHeight: '86vh', overflow: 'auto', padding: '18px 20px', borderRadius: '14px', background: 'var(--mcpmm-bg-base)', border: '1px solid var(--mcpmm-border)', boxShadow: '0 24px 64px rgba(0,0,0,.28)' },
+      drawerHeader: { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' },
+      findingRow: { display: 'flex', flexDirection: 'column', gap: '3px', padding: '9px 11px', borderRadius: '8px', border: '1px solid var(--mcpmm-border)' },
+      findingTitle: { fontSize: '12px', fontWeight: '600' },
+      findingFix: { fontSize: '12px', lineHeight: '17px', color: 'var(--mcpmm-text-2)' },
+      findingDetail: { fontSize: '11px', lineHeight: '17px', color: 'var(--mcpmm-text-2)', fontFamily: FONT_MONO },
+      findingList: { display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '420px', overflow: 'auto' },
+
+      // ── 行详情 ────────────────────────────────────────────────
+      rowDetail: { padding: '0 14px 12px', background: 'var(--mcpmm-bg-1)', borderTop: '1px solid var(--mcpmm-border)' },
+      rowDetailInner: { display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '10px' },
+      rowDetailSection: { display: 'flex', alignItems: 'flex-start', gap: '10px', flexWrap: 'wrap', minWidth: '0' },
+      rowDetailLabel: { minWidth: '52px', flex: '0 0 auto', fontSize: '12px', fontWeight: '550', color: 'var(--mcpmm-text-2)', paddingTop: '2px' },
+
+      // ── 页面骨架 ──────────────────────────────────────────────
+      hub: { display: 'flex', flexDirection: 'column', minHeight: '100%', width: '100%' },
+      hubInner: { display: 'flex', flexDirection: 'column', gap: '14px', padding: '0 22px 24px', maxWidth: '1360px', width: '100%' },
+      tabBar: { display: 'flex', alignItems: 'center', gap: '2px', borderBottom: '1px solid var(--mcpmm-border)', margin: '0 -22px', padding: '0 22px' },
+      tab: {
+        appearance: 'none', border: '0', background: 'transparent', cursor: 'pointer',
+        padding: '9px 10px 8px', marginBottom: '-1px',
+        borderBottom: '2px solid transparent', borderRadius: '0',
+        fontSize: '13.5px', fontWeight: '500', color: 'var(--mcpmm-text-2)',
+      },
+      tabActive: { color: 'var(--mcpmm-text)', fontWeight: '600', borderBottomColor: 'var(--mcpmm-brand)' },
+    };
     /** 交互态（hover / focus / 动画）只能交给样式表：内联 style 无法表达伪类。 */
     const MCP_CSS = `
 .mcpmm-root{--mcpmm-text:var(--dsw-alias-label-primary,inherit);--mcpmm-text-2:var(--dsw-alias-label-secondary,#8a8a8a);--mcpmm-bg-1:var(--dsw-alias-bg-layer-1,rgba(127,127,127,.06));--mcpmm-bg-2:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.11));--mcpmm-bg-base:var(--dsw-alias-bg-base,transparent);--mcpmm-border:var(--dsw-alias-border-l1,rgba(127,127,127,.16));--mcpmm-border-strong:var(--dsw-alias-border-l2,rgba(127,127,127,.3));--mcpmm-brand:var(--dsw-alias-brand-primary,#4d6bfe);--mcpmm-success:var(--dsw-alias-state-success-primary,#2f9e6e);--mcpmm-warn:var(--dsw-alias-state-warn-primary,#d08b24);--mcpmm-error:var(--dsw-alias-state-error-primary,#d0563b);--mcpmm-idle:var(--dsw-alias-state-idle-primary,#8a8a8a)}
+.mcpmm-root,.mcpmm-root *,.mcpmm-root *::before,.mcpmm-root *::after{box-sizing:border-box}
+.mcpmm-root h1,.mcpmm-root h2,.mcpmm-root h3,.mcpmm-root h4,.mcpmm-root h5,.mcpmm-root p,.mcpmm-root pre{margin:0}
 .mcpmm-root button{font:inherit;transition:background-color .16s ease,border-color .16s ease,color .16s ease,opacity .16s ease}
 .mcpmm-root button:focus-visible,.mcpmm-root input:focus-visible,.mcpmm-root textarea:focus-visible,.mcpmm-root select:focus-visible{outline:2px solid var(--mcpmm-brand);outline-offset:2px}
 .mcpmm-root input:focus,.mcpmm-root textarea:focus,.mcpmm-root select:focus{border-color:var(--mcpmm-brand)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--mcpmm-brand) 16%,transparent)}
@@ -921,6 +964,13 @@ window.__ModuleLoader__.load({
 .mcpmm-seg button{border:1px solid transparent!important;background:transparent!important;border-radius:8px!important;height:26px!important;padding:0 12px!important;color:var(--mcpmm-text-2)!important;box-shadow:none!important;font-weight:500!important}
 .mcpmm-seg button[aria-pressed="true"]{background:var(--mcpmm-bg-base)!important;color:var(--mcpmm-text)!important;border-color:var(--mcpmm-border)!important;font-weight:600!important}
 .mcpmm-seg button:hover{background:transparent!important;color:var(--mcpmm-text)!important;border-color:var(--mcpmm-border)!important}
+.mcpmm-tab:hover{color:var(--mcpmm-text)!important;background:transparent!important}
+.mcpmm-tab:focus-visible{outline:2px solid var(--mcpmm-brand);outline-offset:-2px}
+.mcpmm-row .mcpmm-hover-actions{opacity:0;transition:opacity .14s ease}
+.mcpmm-row:hover .mcpmm-hover-actions,.mcpmm-row:focus-within .mcpmm-hover-actions{opacity:1}
+.mcpmm-market-card{transition:border-color .16s ease,transform .16s ease,box-shadow .16s ease}
+.mcpmm-market-card:hover{border-color:var(--mcpmm-border-strong)!important;transform:translateY(-1px);box-shadow:0 6px 18px rgba(0,0,0,.06)}
+.mcpmm-row-grid{align-items:center}
 .mcpmm-root ::-webkit-scrollbar{width:9px;height:9px}
 .mcpmm-root ::-webkit-scrollbar-thumb{background:var(--mcpmm-border-strong);border-radius:999px;border:2px solid transparent;background-clip:padding-box}
 .mcpmm-root ::-webkit-scrollbar-track{background:transparent}
@@ -1067,7 +1117,8 @@ window.__ModuleLoader__.load({
           if (item?.ok === true) ok += 1;
         }
       }
-      if (total === 0) return t('health.noHistory');
+      // 没有历史时不占位，避免首屏出现一句「还没有探针历史」的噪声；提示挂在按钮 title 上。
+      if (total === 0) return '';
       return format(t, 'health.successRate', { ok, total, pct: Math.round((ok / total) * 100) });
     }
 
@@ -2439,6 +2490,12 @@ window.__ModuleLoader__.load({
       const note = typeof prefs?.note === 'string' ? prefs.note : '';
       const remote = remoteNameOf(probeResult);
       const probeOk = probeResult ? (probeResult.ok === true || probeResult.reachable === true) : false;
+      // 一行里最多铺 3 个标签，其余折叠成 +N，避免行高被标签撑爆。
+      const inlineTags = [...tags.map((tag) => ({ key: `u:${tag}`, text: `#${tag}` })),
+        ...metaTags.map((item) => ({ key: item.key, text: `${t('tagHint.' + item.kind) ?? item.kind}·${item.value}` }))];
+      const shownTags = inlineTags.slice(0, 3);
+      const hiddenTagCount = inlineTags.length - shownTags.length;
+      const detailOpen = expanded || tagEditing || noteEditing;
 
       const startTags = () => {
         setTagDraft(tags.join(', '));
@@ -2460,8 +2517,8 @@ window.__ModuleLoader__.load({
       };
 
       return h('div', { className: 'mcpmm-row', style: styles.row, role: 'row' },
-        h('div', { className: 'mcpmm-row-main', style: styles.rowMain },
-          h('div', { style: styles.rowIdentity, role: 'cell' },
+        h('div', { className: 'mcpmm-row-grid', style: styles.rowGrid },
+          h('div', { style: styles.rowMainCell, role: 'cell' },
             h('div', { style: styles.rowNameLine },
               h(PinStar, { t, pinned, busy: prefsBusy, onToggle: () => onPin(!pinned) }),
               h('span', { style: styles.serverName, title: server.id }, server.serverName),
@@ -2470,97 +2527,120 @@ window.__ModuleLoader__.load({
               appLabel ? h(Tag, { title: format(t, 'apps.badgeTitle', { name: appLabel }) }, appLabel) : null),
             h('div', { style: styles.rowMetaLine },
               server.shortId && server.shortId !== server.serverName
-                ? h('span', { style: styles.endpoint, title: server.id }, server.shortId)
+                ? h('span', { style: styles.rowMetaText, title: server.id }, server.shortId)
                 : null,
-              server.endpoint ? h('span', { style: styles.endpoint, title: server.endpoint }, server.endpoint) : null,
+              server.endpoint
+                ? h('span', { style: styles.endpoint, title: server.endpoint }, server.endpoint)
+                : null,
               h('span', { style: styles.rowMetaChip, title: server.transport }, server.transport),
               h('span', { style: styles.rowMetaText }, format(t, 'toolCount', { count: server.toolCount ?? 0 })),
               Number(server.schemaTokens) > 0
                 ? h('span', { style: styles.rowMetaChip, title: t('tokens.note') }, format(t, 'tokens.chip', { total: formatTokenAmount(server.schemaTokens) }))
                 : null,
-              toolNames.length > 0
-                ? h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, 'aria-expanded': expanded, onClick: () => setExpanded((value) => !value) },
-                  expanded ? t('hideTools') : t('showTools'))
-                : null),
-            tags.length > 0 || metaTags.length > 0 || tagEditing
-              ? h('div', { style: styles.tagRow },
-                tags.map((tag) => h(Tag, { key: tag }, `#${tag}`)),
-                metaTags.map((item) => h(Tag, { key: item.key, title: item.key }, `${t('tagHint.' + item.kind) ?? item.kind}·${item.value}`)),
-                !tagEditing ? h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: startTags }, t('tags.edit')) : null,
+              shownTags.map((item) => h(Tag, { key: item.key, title: item.key.replace(/^u:/, '') }, item.text)),
+              hiddenTagCount > 0
+                ? h('span', { style: styles.rowMetaText, title: inlineTags.map((item) => item.text).join('  ') }, `+${hiddenTagCount}`)
+                : null,
+              h('button', {
+                type: 'button',
+                className: 'mcpmm-link',
+                style: styles.link,
+                'aria-expanded': detailOpen === true,
+                onClick: () => setExpanded((value) => !value),
+              }, detailOpen ? t('rowDetail.hide') : t('rowDetail.show'))),
+            note !== ''
+              ? h('p', { style: { ...styles.noteBox, fontSize: '11.5px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: note }, note)
+              : null,
+            server.error ? h('div', { style: { ...styles.error, fontSize: '11.5px' }, title: server.error }, server.error) : null,
+            probeResult
+              ? h('div', { style: probeOk ? { ...styles.hint, fontSize: '11.5px' } : { ...styles.error, fontSize: '11.5px' } },
+                probeOk
+                  ? format(t, 'probeOk', { latency: probeResult.latencyMs ?? 0, count: probeResult.toolCount ?? 0 }) + (remote ? ` · ${remote}` : '')
+                  : format(t, 'probeFailed', { message: probeResult.error ?? '' }))
+              : null),
+          h('div', { style: styles.rowStatusCell, role: 'cell' }, h(Badge, { t, status: server.status })),
+          h('div', { style: styles.rowActionCluster, role: 'cell' },
+            h('div', { style: styles.actions, className: 'mcpmm-hover-actions' },
+              h('button', { type: 'button', className: 'mcpmm-btn', style: styles.rowButton, onClick: onProbe, disabled: busy }, busy ? t('probing') : t('probe')),
+              h('button', { type: 'button', className: 'mcpmm-btn', style: styles.rowButton, onClick: onEdit }, t('edit')),
+              h('button', {
+                type: 'button',
+                className: 'mcpmm-btn',
+                style: confirming ? { ...styles.rowButton, color: 'var(--mcpmm-error)' } : styles.rowButton,
+                onClick: () => (confirming ? onRemove() : setConfirming(true)),
+                onBlur: () => setConfirming(false),
+              }, confirming ? t('confirmRemove') : t('remove'))),
+            h(Switch, { t, enabled: server.enabled, busy, onToggle: onToggle }))),
+
+        detailOpen
+          ? h('div', { style: styles.rowDetail },
+            h('div', { style: styles.rowDetailInner },
+              h(ProbeHistoryDots, { t, history: historyOf(server, prefs) }),
+              probeResult && !probeOk
+                ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '5px', marginTop: '6px' } },
+                  probeResult.exitCode !== undefined ? h('div', { style: styles.hint }, `exitCode=${probeResult.exitCode}`) : null,
+                  probeResult.stderr
+                    ? h('div', null,
+                      h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' } },
+                        h('span', { style: styles.hint }, t('probeStderr')),
+                        h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: () => copyDiagnostics(probeResult) }, t('copyDiagnostics'))),
+                      h('pre', { style: { ...styles.code, maxHeight: '140px' } }, probeResult.stderr))
+                    : null)
+                : null,
+              h('div', { style: styles.rowDetailSection },
+                h('span', { style: styles.rowDetailLabel }, t('tags.label')),
                 tagEditing
-                  ? h('span', { style: styles.inlineRow },
+                  ? h('div', { style: styles.inlineRow },
                     h('input', {
-                      style: { ...styles.input, fontSize: '11px', height: '24px', padding: '0 6px' },
+                      style: { ...styles.input, fontSize: '11.5px', height: '26px', padding: '0 8px', maxWidth: '260px' },
                       value: tagDraft,
                       placeholder: t('tags.placeholder'),
                       'aria-label': t('tags.placeholder'),
+                      autoFocus: true,
                       onChange: (event) => setTagDraft(event.target.value),
                       onKeyDown: (event) => {
                         if (event?.key === 'Enter') commitTags();
                         if (event?.key === 'Escape') setTagEditing(false);
                       },
                     }),
-                    h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: commitTags }, t('tags.save')),
+                    h('button', { type: 'button', className: 'mcpmm-btn', style: styles.rowButton, onClick: commitTags }, t('tags.save')),
                     h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: () => setTagEditing(false) }, t('cancel')))
-                  : null)
-              : h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: startTags }, t('tags.add')),
-            noteEditing
-              ? h('div', { style: styles.inlineRow },
-                h('textarea', {
-                  style: { ...styles.textarea, minHeight: '40px', fontSize: '12px' },
-                  value: noteDraft,
-                  placeholder: t('note.placeholder'),
-                  'aria-label': t('note.placeholder'),
-                  onChange: (event) => setNoteDraft(event.target.value),
-                }),
-                h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: commitNote }, t('note.save')),
-                h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: () => setNoteEditing(false) }, t('cancel')))
-              : note !== ''
-                ? h('div', { style: styles.inlineRow },
-                  h('p', { style: styles.noteBox, title: note }, note),
-                  h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: startNote }, t('note.edit')))
-                : h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: startNote }, t('note.add')),
-            h(ProbeHistoryDots, { t, history: historyOf(server, prefs) }),
-            server.error ? h('div', { style: styles.error, title: server.error }, server.error) : null,
-            probeResult
-              ? h('div', null,
-                h('div', { style: probeOk ? styles.hint : styles.error },
-                  probeOk
-                    ? format(t, 'probeOk', { latency: probeResult.latencyMs ?? 0, count: probeResult.toolCount ?? 0 }) + (remote ? ` · ${remote}` : '')
-                    : format(t, 'probeFailed', { message: probeResult.error ?? '' })),
-                probeOk ? null : h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '4px' } },
-                  probeResult.exitCode !== undefined ? h('div', { style: styles.hint }, `exitCode=${probeResult.exitCode}`) : null,
-                  probeResult.stderr
-                    ? h('div', null,
-                      h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
-                        h('span', { style: styles.hint }, t('probeStderr')),
-                        h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: () => copyDiagnostics(probeResult) }, t('copyDiagnostics'))),
-                      h('pre', { style: { ...styles.code, maxHeight: '140px' } }, probeResult.stderr))
-                    : null))
-              : null),
-          h('div', { style: styles.rowStatus, role: 'cell' }, h(Badge, { t, status: server.status })),
-          h('div', { style: styles.rowActionsCell, role: 'cell' },
-            h('div', { style: styles.actions },
-              h('button', { type: 'button', className: 'mcpmm-btn', style: { ...styles.button, ...styles.rowButton }, onClick: onProbe, disabled: busy }, busy ? t('probing') : t('probe')),
-              h('button', { type: 'button', className: 'mcpmm-btn', style: { ...styles.button, ...styles.rowButton }, onClick: onEdit }, t('edit')),
-              h('button', {
-                type: 'button',
-                className: 'mcpmm-btn', style: { ...styles.button, ...styles.rowButton },
-                onClick: () => (confirming ? onRemove() : setConfirming(true)),
-                onBlur: () => setConfirming(false),
-              }, confirming ? t('confirmRemove') : t('remove')),
-              h(Switch, { t, enabled: server.enabled, busy, onToggle: onToggle })))),
-        expanded
-          ? h('div', { style: styles.toolList },
-            toolNames.length > 0
-              ? toolNames.map((toolName) => h('button', {
-                key: toolName,
-                type: 'button',
-                className: 'mcpmm-tool-chip', style: styles.toolChip,
-                title: toolName,
-                onClick: () => onOpenTool({ serverId: server.id, serverName: server.serverName, toolName }),
-              }, toolName))
-              : h('span', { style: styles.hint }, t('noTools')))
+                  : h('div', { style: styles.filterChips },
+                    tags.length > 0
+                      ? tags.map((tag) => h(Tag, { key: tag }, `#${tag}`))
+                      : h('span', { style: styles.hint }, t('tagsEmpty')),
+                    h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: startTags }, t('tags.edit')))),
+              h('div', { style: styles.rowDetailSection },
+                h('span', { style: styles.rowDetailLabel }, t('note.label')),
+                noteEditing
+                  ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px', flex: '1 1 auto' } },
+                    h('textarea', {
+                      style: { ...styles.textarea, minHeight: '52px', fontSize: '12px' },
+                      value: noteDraft,
+                      placeholder: t('note.placeholder'),
+                      'aria-label': t('note.placeholder'),
+                      autoFocus: true,
+                      onChange: (event) => setNoteDraft(event.target.value),
+                    }),
+                    h('div', { style: styles.inlineRow },
+                      h('button', { type: 'button', className: 'mcpmm-btn', style: styles.rowButton, onClick: commitNote }, t('note.save')),
+                      h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: () => setNoteEditing(false) }, t('cancel'))))
+                  : h('div', { style: styles.inlineRow },
+                    note !== '' ? h('span', { style: styles.noteBox }, note) : h('span', { style: styles.hint }, t('noteEmpty')),
+                    h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: startNote }, note !== '' ? t('note.edit') : t('note.add')))),
+              h('div', { style: styles.rowDetailSection },
+                h('span', { style: styles.rowDetailLabel }, t('toolsLabel')),
+                toolNames.length > 0
+                  ? h('div', { style: styles.toolList },
+                    toolNames.map((toolName) => h('button', {
+                      key: toolName,
+                      type: 'button',
+                      className: 'mcpmm-tool-chip',
+                      style: styles.toolChip,
+                      title: toolName,
+                      onClick: () => onOpenTool({ serverId: server.id, serverName: server.serverName, toolName }),
+                    }, toolName)))
+                  : h('span', { style: styles.hint }, t('noTools')))))
           : null);
     }
 
@@ -2576,6 +2656,7 @@ window.__ModuleLoader__.load({
       const [importing, setImporting] = React.useState(false);
       const [exporting, setExporting] = React.useState(false);
       const [doctorOpen, setDoctorOpen] = React.useState(false);
+      const [toolsOpen, setToolsOpen] = React.useState(false);
       const [selection, setSelection] = React.useState(null);
       const [probes, setProbes] = React.useState({});
       const [busy, setBusy] = React.useState({});
@@ -2851,20 +2932,26 @@ window.__ModuleLoader__.load({
         return !/^(origin|transport|status):/.test(tag);
       });
 
-      const header = h('div', { style: styles.header },
-        h('div', { style: styles.headerMain },
-          h('span', { style: styles.brandMark, 'aria-hidden': 'true' },
-            h('svg', {
-              width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none',
-              stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round',
-            },
-            h('path', { d: 'M9 7V3M15 7V3' }),
-            h('path', { d: 'M6 7h12v4a6 6 0 0 1-12 0V7Z' }),
-            h('path', { d: 'M12 17v4' }))),
-          h('div', { style: styles.headerText },
-            h('h3', { style: styles.title }, t('title')),
-            h('p', { style: styles.subtitle }, t('subtitle')))),
-        h('div', { style: styles.headerActions },
+      const header = h('div', { style: styles.pageHeader },
+        h('span', { style: styles.brandMark, 'aria-hidden': 'true' },
+          h('svg', {
+            width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none',
+            stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round',
+          },
+          h('path', { d: 'M9 7V3M15 7V3' }),
+          h('path', { d: 'M6 7h12v4a6 6 0 0 1-12 0V7Z' }),
+          h('path', { d: 'M12 17v4' }))),
+        h('div', { style: styles.pageTitleWrap },
+          h('h3', { style: styles.title }, sectionTitle ?? t('title')),
+          h('p', { style: styles.subtitle }, t('subtitle'))),
+        h('div', { style: styles.pageActions },
+          h('button', {
+            type: 'button',
+            className: 'mcpmm-btn',
+            style: toolsOpen ? { ...styles.button, ...styles.chipActive } : styles.button,
+            'aria-pressed': toolsOpen === true,
+            onClick: () => setToolsOpen((value) => !value),
+          }, t('tools.title')),
           h('button', { type: 'button', className: 'mcpmm-btn', style: styles.button, onClick: () => setDoctorOpen((value) => !value), 'aria-expanded': doctorOpen === true }, t('doctor.run')),
           h('button', { type: 'button', className: 'mcpmm-btn', style: styles.button, onClick: load }, t('refresh'))));
 
@@ -2895,28 +2982,10 @@ window.__ModuleLoader__.load({
           ? { ...styles.notice, color: 'var(--dsw-alias-state-warn-primary, #d08b24)', background: 'color-mix(in srgb, var(--dsw-alias-state-warn-primary, #d08b24) 12%, transparent)' }
           : { ...styles.notice, color: 'var(--dsw-alias-state-success-primary, #2f9e6e)', background: 'color-mix(in srgb, var(--dsw-alias-state-success-primary, #2f9e6e) 12%, transparent)' };
 
-      return h('div', { style: styles.root, className: 'mcpmm-root' },
+      return h('div', { style: styles.root, className: 'mcpmm-root mcpmm-page' },
         h(StyleTag, null),
         header,
         notice ? h('p', { role: 'status', 'aria-live': 'polite', style: noticeStyle }, notice.text) : null,
-        summary
-          ? h('div', { style: styles.summary }, format(t, 'summary', {
-            total: summary.total,
-            unique: summary.uniqueServers,
-            managed: summary.managed,
-            enabled: summary.enabled,
-            connected: summary.connected,
-            disabled: summary.disabled,
-            tools: summary.toolCount,
-          }))
-          : null,
-        state.tokens && Number(state.tokens.totalTokens) > 0
-          ? h('div', { style: styles.summary, title: t('tokens.note') }, format(t, 'tokens.summary', {
-            total: formatTokenAmount(state.tokens.totalTokens),
-            count: state.tokens.toolCount ?? 0,
-            avg: formatTokenAmount(state.tokens.avgTokensPerTool),
-          }))
-          : null,
         state.storeError ? h('p', { style: styles.error }, format(t, 'storeError', { message: state.storeError })) : null,
         state.prefsError ? h('p', { style: styles.error }, format(t, 'prefsError', { message: state.prefsError })) : null,
         Object.keys(state.provisionFailures ?? {}).length > 0
@@ -2924,20 +2993,62 @@ window.__ModuleLoader__.load({
             h('p', { style: styles.error }, format(t, 'provisionFailures', { count: Object.keys(state.provisionFailures).length })),
             Object.entries(state.provisionFailures).map(([name, message]) => h('p', { key: name, style: styles.hint }, `- ${name}: ${message}`)))
           : null,
-        h(HealthBar, {
-          t,
-          statusCounts,
-          statusFilter,
-          onStatusFilter: setStatusFilter,
-          rateText,
-          probeAll,
-          onProbeAll: runProbeAll,
-          autoProbe: autoProbeOn,
-          autoProbeBusy,
-          onToggleAutoProbe: () => setAutoProbe(!autoProbeOn),
-        }),
-        h('div', { style: styles.viewBar },
-          h('div', { style: styles.segmented, role: 'group', 'aria-label': t('filter.origin') },
+
+        h('div', { style: styles.statStrip },
+          STATUS_KEYS.map((key) => {
+            const active = statusFilter === key;
+            return h('button', {
+              key,
+              type: 'button',
+              'aria-pressed': active,
+              className: 'mcpmm-stat',
+              style: active ? { ...styles.statItem, ...styles.statItemActive } : styles.statItem,
+              onClick: () => setStatusFilter(active ? '' : key),
+            },
+            h('span', { style: { ...styles.dot, background: STATUS_COLORS[key] ?? 'var(--mcpmm-idle)' } }),
+            h('span', { style: styles.statCount }, String(statusCounts[key] ?? 0)),
+            h('span', { style: styles.statLabel }, t(`status.${key}`)));
+          }),
+          h('span', { style: styles.statSpacer }),
+          h('button', {
+            type: 'button',
+            className: 'mcpmm-btn mcpmm-btn--primary',
+            style: styles.primaryButton,
+            disabled: probeAll.busy === true,
+            title: rateText !== '' ? rateText : t('health.noHistory'),
+            onClick: runProbeAll,
+          }, probeAll.busy === true
+            ? format(t, 'health.probingCount', { done: probeAll.done ?? 0, total: probeAll.total ?? 0 })
+            : t('health.probeAll')),
+          rateText ? h('span', { style: styles.rateText }, rateText) : null,
+          h('span', { style: styles.statDivider }),
+          h('label', { style: styles.autoProbe, title: t('health.autoProbeHint') },
+            h('span', null, t('health.autoProbe')),
+            h(Switch, {
+              t,
+              enabled: autoProbeOn,
+              busy: autoProbeBusy,
+              onToggle: () => setAutoProbe(!autoProbeOn),
+              ariaLabel: t('health.autoProbe'),
+            }))),
+
+        h('div', { style: styles.toolbar },
+          h('div', { style: styles.searchBox },
+            h('span', { style: styles.searchIcon, 'aria-hidden': 'true' },
+              h('svg', {
+                width: 13, height: 13, viewBox: '0 0 24 24', fill: 'none',
+                stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round',
+              },
+              h('circle', { cx: 11, cy: 11, r: 7 }),
+              h('path', { d: 'm20 20-3.6-3.6' }))),
+            h('input', {
+              style: styles.searchInput,
+              value: query,
+              placeholder: t('searchPlaceholder'),
+              'aria-label': t('searchPlaceholder'),
+              onChange: (event) => setQuery(event.target.value),
+            })),
+          h('div', { style: styles.segmented, className: 'mcpmm-seg', role: 'group', 'aria-label': t('filter.origin') },
             [['', t('filter.all'), summary?.total],
               ['profile', t('origin.profile'), summary?.byOrigin?.profile],
               ['managed', t('origin.managed'), summary?.byOrigin?.managed],
@@ -2946,72 +3057,66 @@ window.__ModuleLoader__.load({
                 key: value === '' ? 'all' : value,
                 type: 'button',
                 'aria-pressed': originFilter === value,
-                className: 'mcpmm-btn',
-                style: originFilter === value ? styles.chipActive : styles.chip,
                 onClick: () => setOriginFilter(value),
-              }, `${label}${Number.isFinite(Number(count)) ? ` ${Number(count)}` : ''}`))),
-          tagOptions.length > 0
-            ? h('div', { style: styles.filterChips },
-              h('span', { style: styles.label }, t('filter.tags')),
-              tagOptions.map((item) => {
-                const active = tagFilter.includes(item.tag);
-                return h('button', {
-                  key: item.tag,
-                  type: 'button',
-                  'aria-pressed': active,
-                  style: active ? styles.chipActive : styles.chip,
-                  title: item.tag,
-                  onClick: () => setTagFilter((previous) => (active ? previous.filter((tag) => tag !== item.tag) : [...previous, item.tag])),
-                }, `${tagLabel(t, item.tag)} ${item.count}`);
-              }),
-              tagFilter.length > 0
-                ? h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: () => setTagFilter([]) }, t('filter.clear'))
-                : null)
-            : null),
-        h('div', { style: styles.viewBar },
-          h('div', { style: styles.segmented, role: 'group', 'aria-label': t('view.label') },
+              }, `${label}${Number.isFinite(Number(count)) && value !== '' ? ` ${Number(count)}` : ''}`))),
+          h('span', { style: styles.statSpacer }),
+          h('div', { style: styles.segmented, className: 'mcpmm-seg', role: 'group', 'aria-label': t('view.label') },
             h('button', {
               type: 'button',
               'aria-pressed': viewMode === 'apps',
-              className: 'mcpmm-btn', style: styles.button,
               onClick: () => changeView('apps'),
             }, t('view.apps')),
             h('button', {
               type: 'button',
               'aria-pressed': viewMode === 'flat',
-              className: 'mcpmm-btn', style: styles.button,
               onClick: () => changeView('flat'),
             }, t('view.flat'))),
-          multiApps.length > 0
-            ? h('div', { style: styles.filterChips },
-              h('span', { style: styles.label }, t('apps.filterLabel')),
-              h('button', {
-                type: 'button',
-                'aria-pressed': activeAppFilter === '',
-                style: activeAppFilter === '' ? styles.chipActive : styles.chip,
-                onClick: () => setAppFilter(''),
-              }, t('apps.filterAll')),
-              multiApps.map((app) => h('button', {
-                key: app.id,
-                type: 'button',
-                'aria-pressed': activeAppFilter === app.id,
-                style: activeAppFilter === app.id ? styles.chipActive : styles.chip,
-                title: String(app.name ?? ''),
-                onClick: () => setAppFilter((previous) => (previous === app.id ? '' : app.id)),
-              }, `${app.icon ? `${app.icon} ` : ''}${String(app.name ?? '')} ${Number.isFinite(Number(app.total)) ? Number(app.total) : 0}`)))
-            : null),
-        h('div', { style: styles.toolbar },
-          h('input', {
-            style: { ...styles.input, flex: '1 1 220px' },
-            value: query,
-            placeholder: t('searchPlaceholder'),
-            'aria-label': t('searchPlaceholder'),
-            onChange: (event) => setQuery(event.target.value),
-          }),
-          h('div', { style: styles.inlineRow },
-            h('button', { type: 'button', className: 'mcpmm-btn mcpmm-btn--primary', style: styles.primaryButton, onClick: () => setEditing({ mode: 'add' }) }, t('add')),
-            h('button', { type: 'button', className: 'mcpmm-btn', style: styles.button, onClick: () => setImporting(true) }, t('import')),
-            h('button', { type: 'button', className: 'mcpmm-btn', style: styles.button, onClick: () => setExporting(true) }, t('export')))),
+          h('button', { type: 'button', className: 'mcpmm-btn mcpmm-btn--primary', style: styles.primaryButton, onClick: () => setEditing({ mode: 'add' }) }, t('add')),
+          h('button', { type: 'button', className: 'mcpmm-btn', style: styles.button, onClick: () => setImporting(true) }, t('import')),
+          h('button', { type: 'button', className: 'mcpmm-btn', style: styles.button, onClick: () => setExporting(true) }, t('export'))),
+
+        (tagOptions.length > 0 || multiApps.length > 0)
+          ? h('div', { style: styles.filterBar },
+            tagOptions.length > 0
+              ? h('div', { style: styles.filterChips },
+                h('span', { style: styles.filterLabel }, t('filter.tags')),
+                tagOptions.map((item) => {
+                  const active = tagFilter.includes(item.tag);
+                  return h('button', {
+                    key: item.tag,
+                    type: 'button',
+                    'aria-pressed': active,
+                    className: 'mcpmm-chip',
+                    style: active ? { ...styles.chip, ...styles.chipActive } : styles.chip,
+                    title: item.tag,
+                    onClick: () => setTagFilter((previous) => (active ? previous.filter((tag) => tag !== item.tag) : [...previous, item.tag])),
+                  }, `${tagLabel(t, item.tag)} ${item.count}`);
+                }),
+                tagFilter.length > 0
+                  ? h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: () => setTagFilter([]) }, t('filter.clear'))
+                  : null)
+              : null,
+            multiApps.length > 0
+              ? h('div', { style: styles.filterChips },
+                h('span', { style: styles.filterLabel }, t('apps.filterLabel')),
+                h('button', {
+                  type: 'button',
+                  'aria-pressed': activeAppFilter === '',
+                  className: 'mcpmm-chip',
+                  style: activeAppFilter === '' ? { ...styles.chip, ...styles.chipActive } : styles.chip,
+                  onClick: () => setAppFilter(''),
+                }, t('apps.filterAll')),
+                multiApps.map((app) => h('button', {
+                  key: app.id,
+                  type: 'button',
+                  'aria-pressed': activeAppFilter === app.id,
+                  className: 'mcpmm-chip',
+                  style: activeAppFilter === app.id ? { ...styles.chip, ...styles.chipActive } : styles.chip,
+                  title: String(app.name ?? ''),
+                  onClick: () => setAppFilter((previous) => (previous === app.id ? '' : app.id)),
+                }, `${app.icon ? `${app.icon} ` : ''}${String(app.name ?? '')} ${Number.isFinite(Number(app.total)) ? Number(app.total) : 0}`)))
+              : null)
+          : null,
 
         editing
           ? h(EditPanel, {
@@ -3046,11 +3151,12 @@ window.__ModuleLoader__.load({
             },
           })
           : null,
-
-        h(ToolCenter, {
-          t,
-          onOpenTool: (tool) => setSelection(tool),
-        }),
+        toolsOpen
+          ? h(ToolCenter, {
+            t,
+            onOpenTool: (tool) => setSelection(tool),
+          })
+          : null,
 
         servers.length === 0 || filtered.length === 0
           ? h('div', { style: styles.emptyState },
@@ -3064,7 +3170,11 @@ window.__ModuleLoader__.load({
               h('path', { d: 'M12 17v4' }))),
             h('p', { style: styles.emptyText }, viewMode === 'apps' ? t('apps.empty') : t('empty')))
           : viewMode === 'flat'
-            ? h('div', { style: styles.groupCard },
+            ? h('div', { style: styles.listCard },
+              h('div', { style: styles.listHead },
+                h('span', { style: styles.listHeadCell }, t('listHead.server')),
+                h('span', { style: styles.listHeadCell }, t('listHead.status')),
+                h('span', { style: { ...styles.listHeadCell, textAlign: 'right' } }, t('listHead.actions'))),
               h('div', { style: styles.table, role: 'table', 'aria-label': t('title') },
                 filtered.map((server) => renderServer(server))))
             : h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
@@ -3081,15 +3191,25 @@ window.__ModuleLoader__.load({
                 busy: appBusy === group.app.id,
               })),
               singletonRows.length > 0
-                ? h('div', { className: 'mcpmm-card mcpmm-group-card', style: styles.groupCard },
-                  h('h4', { style: styles.panelTitle, title: t('apps.independent') }, t('apps.independent')),
+                ? h('div', { className: 'mcpmm-card mcpmm-group-card', style: styles.listCard },
+                  h('div', { style: styles.listHead },
+                    h('span', { style: styles.listHeadCell, gridColumn: 'span 2' }, t('apps.independent')),
+                    h('span', { style: { ...styles.listHeadCell, textAlign: 'right' } }, t('listHead.actions'))),
                   h('div', { style: styles.table, role: 'table', 'aria-label': t('apps.independent') },
                     singletonRows.map((item) => renderServer(item.server, `${item.app.icon ? `${item.app.icon} ` : ''}${String(item.app.name ?? '')}`))))
                 : null),
 
-        state.storePath ? h('div', { style: styles.summary }, format(t, 'storePath', { path: state.storePath })) : null,
-        state.prefsPath ? h('div', { style: styles.summary }, format(t, 'prefsPath', { path: state.prefsPath })) : null,
-        h('div', { style: styles.summary }, t('runtimeOnly')),
+        h('div', { style: styles.footerNote },
+          state.storePath ? h('span', { title: state.storePath }, format(t, 'storePath', { path: state.storePath })) : null,
+          state.prefsPath ? h('span', { title: state.prefsPath }, format(t, 'prefsPath', { path: state.prefsPath })) : null,
+          h('span', null, t('runtimeOnly')),
+          state.tokens && Number(state.tokens.totalTokens) > 0
+            ? h('span', { title: t('tokens.note') }, format(t, 'tokens.summary', {
+              total: formatTokenAmount(state.tokens.totalTokens),
+              count: state.tokens.toolCount ?? 0,
+              avg: formatTokenAmount(state.tokens.avgTokensPerTool),
+            }))
+            : null),
 
         selection
           ? h(ToolDrawer, {
@@ -3219,50 +3339,68 @@ window.__ModuleLoader__.load({
         ? { ...styles.notice, color: 'var(--dsw-alias-state-error-primary, #d0563b)', background: 'color-mix(in srgb, var(--dsw-alias-state-error-primary, #d0563b) 12%, transparent)' }
         : styles.notice;
 
+      const iconOf = (entry) => {
+        const icon = typeof entry?.icon === 'string' ? entry.icon.trim() : '';
+        if (icon === '') return null;
+        if (/^https?:\/\//i.test(icon)) {
+          return h('img', {
+            src: icon, alt: '', loading: 'lazy',
+            style: { width: '26px', height: '26px', flex: '0 0 auto', borderRadius: '7px', objectFit: 'cover' },
+          });
+        }
+        return h('span', { style: styles.marketAvatar, 'aria-hidden': 'true' }, icon.slice(0, 2));
+      };
+
       const card = (entry) => {
         const id = catalogIdOf(entry);
         const isBusy = busy === id;
-        return h('div', {
-          key: id,
-          className: 'mcpmm-row',
-          style: { ...styles.row, display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'stretch' },
-        },
-        h('div', { style: styles.rowNameLine },
-          h('span', { style: styles.serverName, title: id }, entry.name),
-          entry.installed === true ? h(Tag, { title: t('market.installed') }, t('market.installed')) : null,
-          entry.requiresAuth === true ? h(Tag, { title: t('market.needsAuth') }, t('market.needsAuth')) : null,
-          typeof entry.category === 'string' && entry.category !== '' ? h(Tag, null, entry.category) : null,
-          typeof entry.vendor === 'string' && entry.vendor !== '' ? h(Tag, null, entry.vendor) : null),
-        entry.summary ? h('div', { style: styles.hint }, entry.summary) : null,
-        Array.isArray(entry.tags) && entry.tags.length > 0
-          ? h('div', { style: styles.tagRow }, entry.tags.slice(0, 6).map((tag) => h(Tag, { key: tag }, `#${tag}`)))
-          : null,
-        entry.installed !== true && entry.needsVariables === true && openVars === id
-          ? h('div', { style: styles.inlineRow },
-            (entry.promptVariables ?? []).map((item) => h('input', {
-              key: item.key,
-              style: { ...styles.input, minWidth: '180px' },
-              value: vars[id]?.[item.key] ?? item.default ?? '',
-              placeholder: item.placeholder ?? format(t, 'market.variablePlaceholder', { key: item.label ?? item.key }),
-              'aria-label': item.label ?? item.key,
-              onChange: (event) => setVars((previous) => ({ ...previous, [id]: { ...(previous[id] ?? {}), [item.key]: event.target.value } })),
-            })))
-          : null,
-        h('div', { style: styles.inlineRow },
-          entry.installed === true
-            ? h('button', {
-              type: 'button', className: 'mcpmm-btn', style: styles.button, disabled: isBusy,
-              onClick: () => uninstall(entry),
-            }, isBusy ? '…' : t('market.uninstall'))
-            : h('button', {
-              type: 'button', className: 'mcpmm-btn mcpmm-btn--primary', style: styles.primaryButton, disabled: isBusy,
-              onClick: () => install(entry),
-            }, isBusy ? t('market.installing') : t('market.install')),
-          typeof entry.homepage === 'string' && entry.homepage !== ''
-            ? h('a', { href: entry.homepage, target: '_blank', rel: 'noreferrer', style: styles.link }, t('market.homepage'))
+        const monogram = String(entry.name ?? entry.id ?? '?').trim().slice(0, 1).toUpperCase();
+        return h('div', { key: id, className: 'mcpmm-market-card', style: styles.marketCard },
+          h('div', { style: styles.marketCardHead },
+            iconOf(entry) ?? h('span', { style: styles.marketAvatar, 'aria-hidden': 'true' }, monogram),
+            h('div', { style: { display: 'flex', flexDirection: 'column', minWidth: '0', flex: '1 1 auto' } },
+              h('div', { style: styles.rowNameLine },
+                h('span', { style: styles.marketName, title: id }, entry.name),
+                entry.installed === true ? h(Tag, null, t('market.installed')) : null),
+              typeof entry.vendor === 'string' && entry.vendor !== ''
+                ? h('span', { style: styles.marketVendor, title: entry.vendor }, entry.vendor)
+                : null)),
+          typeof entry.summary === 'string' && entry.summary !== ''
+            ? h('p', { style: styles.marketSummary, title: entry.summary }, entry.summary)
             : null,
-          entry.version ? h('span', { style: styles.rowMetaText }, format(t, 'market.version', { version: entry.version })) : null));
+          (typeof entry.category === 'string' && entry.category !== '') || entry.requiresAuth === true
+            ? h('div', { style: styles.filterChips },
+              typeof entry.category === 'string' && entry.category !== '' ? h(Tag, null, entry.category) : null,
+              entry.requiresAuth === true ? h(Tag, { title: t('market.needsAuth') }, t('market.needsAuth')) : null)
+            : null,
+          entry.installed !== true && entry.needsVariables === true && openVars === id
+            ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '5px' } },
+              (entry.promptVariables ?? []).map((item) => h('input', {
+                key: item.key,
+                style: { ...styles.input, height: '26px', fontSize: '11.5px' },
+                value: vars[id]?.[item.key] ?? item.default ?? '',
+                placeholder: item.placeholder ?? format(t, 'market.variablePlaceholder', { key: item.label ?? item.key }),
+                'aria-label': item.label ?? item.key,
+                onChange: (event) => setVars((previous) => ({ ...previous, [id]: { ...(previous[id] ?? {}), [item.key]: event.target.value } })),
+              })))
+            : null,
+          h('div', { style: styles.marketFoot },
+            entry.installed === true
+              ? h('button', {
+                type: 'button', className: 'mcpmm-btn', style: styles.rowButton, disabled: isBusy,
+                onClick: () => uninstall(entry),
+              }, isBusy ? '…' : t('market.uninstall'))
+              : h('button', {
+                type: 'button', className: 'mcpmm-btn mcpmm-btn--primary', style: styles.primaryButton, disabled: isBusy,
+                onClick: () => install(entry),
+              }, isBusy ? t('market.installing') : t('market.install')),
+            h('span', { style: styles.marketSpacer }),
+            typeof entry.homepage === 'string' && entry.homepage !== ''
+              ? h('a', { href: entry.homepage, target: '_blank', rel: 'noreferrer', style: styles.link }, t('market.homepage'))
+              : null,
+            entry.version ? h('span', { style: styles.rowMetaText }, format(t, 'market.version', { version: entry.version })) : null));
       };
+
 
       return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
         h('div', { style: styles.headerMain },
@@ -3288,7 +3426,7 @@ window.__ModuleLoader__.load({
             ? h('p', { style: styles.error }, t('errorApi'))
             : visible.length === 0
               ? h('p', { style: styles.hint }, entries.length === 0 ? t('market.noEntries') : t('market.empty'))
-              : h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } }, visible.map(card)),
+              : h('div', { style: styles.marketGrid }, visible.map(card)),
         sourcesOpen
           ? h('div', { style: { ...styles.groupCard, display: 'flex', flexDirection: 'column', gap: '6px' } },
             h('h4', { style: styles.panelTitle }, t('market.sourcesTitle')),
@@ -3343,21 +3481,20 @@ window.__ModuleLoader__.load({
     function HubPage({ t }) {
       const [tab, setTab] = React.useState('list');
       const [refreshToken, setRefreshToken] = React.useState(0);
-      const bar = h('div', { style: { ...styles.viewBar, padding: '12px 16px 0' } },
-        h('div', { style: styles.segmented, role: 'tablist', 'aria-label': t('panel.title') },
-          [['list', t('tabs.list')], ['market', t('tabs.market')]].map(([value, label]) => h('button', {
-            key: value,
-            type: 'button',
-            role: 'tab',
-            'aria-selected': tab === value,
-            className: 'mcpmm-btn',
-            style: tab === value ? styles.chipActive : styles.chip,
-            onClick: () => setTab(value),
-          }, label))));
-      return h('div', { className: 'mcpmm-root', style: { display: 'flex', flexDirection: 'column', minHeight: '100%' } },
+      const tabBar = h('div', { className: 'mcpmm-tabs', style: styles.tabBar, role: 'tablist', 'aria-label': t('panel.title') },
+        [['list', t('tabs.list')], ['market', t('tabs.market')]].map(([value, label]) => h('button', {
+          key: value,
+          type: 'button',
+          role: 'tab',
+          'aria-selected': tab === value,
+          className: 'mcpmm-tab',
+          style: tab === value ? { ...styles.tab, ...styles.tabActive } : styles.tab,
+          onClick: () => setTab(value),
+        }, label)));
+      return h('div', { className: 'mcpmm-root mcpmm-hub', style: styles.hub },
         h(StyleTag, null),
-        bar,
-        h('div', { style: { padding: '0 16px 16px', display: 'flex', flexDirection: 'column', gap: '10px' } },
+        h('div', { style: styles.hubInner },
+          tabBar,
           tab === 'market'
             ? h(MarketPanel, { t, onChanged: () => setRefreshToken((value) => value + 1) })
             : h(McpManagerSection, { t, refreshToken })));
