@@ -3,6 +3,15 @@
 本文件记录 `dsh-mcp-hub` 的变更。0.1.0 之前的历史请参见上游
 [`dsh-mcp-manager` CHANGELOG](https://github.com/gainaixiaobing/dsh-mcp-manager)。
 
+## 0.4.2
+
+- **把 401 的原因讲清楚**：授权完成后记录「授权服务器实际签发的 scope」与「资源端在
+  PRM 里要求的 scope」，两者不一致时授权区直接提示，例如
+  「授权服务器签发的是 scope=auth_all，而该服务要求 scope=mcp——重签无法改变这一点」。
+  这类服务（如某些网关）的授权服务器会无视请求的 scope，固定签发应用默认 scope，
+  一键授权无法绕过，只能由服务端放行或手工粘贴带该 scope 的令牌。
+- 老凭据启动时自动补一次 scope 诊断（只读 PRM + 写偏好，失败静默）。
+- `authView` / `state` 的授权快照统一，新增 `tokenScope`、`scopeInfo` 字段（都不含密钥）。
 ## 0.4.1
 
 - **修 OAuth token 被判 invalid_token**：资源端 `/.well-known/oauth-protected-resource`

@@ -128,6 +128,8 @@ window.__ModuleLoader__.load({
         oauthUnsupported: '当前服务不是 HTTP 服务，不支持浏览器授权，请手动填写。',
         manual: '手动填写 token',
         rejected: '服务端拒绝了当前凭据（401 / invalid_token）：多半是 scope 不足或 token 已失效，点「重新授权」再试一次。',
+        scopeMismatch: '授权服务器签发的是 scope={granted}，而该服务要求 scope={required}——重签无法改变这一点，需要服务端放行，或用下方「手动填写 token」粘贴一个带该 scope 的令牌。',
+        oauthHintBlocked: '重签仍会拿到同样的 scope，除非服务端调整授权配置。',
         oauthHintConfigured: '当前凭据可正常使用；若被吊销或权限不足，重新走一次浏览器授权即可。',
       },
       tagHint: { category: '分类', vendor: '厂商' },
@@ -462,6 +464,8 @@ window.__ModuleLoader__.load({
         oauthUnsupported: 'This server is not HTTP-based, so browser authorization is unavailable — paste a token manually.',
         manual: 'Paste a token manually',
         rejected: 'The server rejected this credential (401 / invalid_token) — usually a missing scope or a revoked token. Try “Re-authorize”.',
+        scopeMismatch: 'The authorization server issued scope={granted}, but this server requires scope={required}. Re-authorizing cannot fix that — the server side must allow it, or paste a token with the right scope via “Paste a token manually”.',
+        oauthHintBlocked: 'Re-authorizing returns the same scope until the server changes its authorization config.',
         oauthHintConfigured: 'This credential works. If it is revoked or lacks scope, just authorize again in the browser.',
       },
       tagHint: { category: 'Category', vendor: 'Vendor' },
@@ -2713,6 +2717,17 @@ window.__ModuleLoader__.load({
       const lastProbeError = String(server?.lastProbe?.error ?? '');
       const credentialRejected = auth.configured === true && /\b401\b|invalid_token/i.test(lastProbeError);
 
+      // 授权服务器签发的 scope 与资源端要求不一致时，把两边都摆出来——
+      // 这种 401 重签一百次也没用，得让服务端放行或手工换 token。
+      const scopeInfo = auth.scopeInfo;
+      const scopeMismatch = auth.configured === true
+        && typeof scopeInfo?.granted === 'string' && scopeInfo.granted !== ''
+        && typeof scopeInfo?.required === 'string' && scopeInfo.required !== ''
+        && !scopeInfo.granted.split(/\s+/).some((item) => scopeInfo.required.split(/\s+/).includes(item));
+      const scopeMismatchText = scopeMismatch
+        ? t('auth.scopeMismatch').replace('{granted}', scopeInfo.granted).replace('{required}', scopeInfo.required)
+        : '';
+
       const oauthBlock = canOauth
         ? h('div', { style: styles.oauthBox },
           flowState === 'pending'
@@ -2731,7 +2746,9 @@ window.__ModuleLoader__.load({
                 onClick: startOauth,
               }, busy ? t('auth.oauthStarting') : auth.configured === true ? t('auth.oauthRestart') : t('auth.oauthStart')),
               h('span', { style: styles.oauthHintText },
-                auth.configured === true ? t('auth.oauthHintConfigured') : t('auth.oauthHint'))),
+                auth.configured === true
+                  ? (scopeMismatch ? t('auth.oauthHintBlocked') : t('auth.oauthHintConfigured'))
+                  : t('auth.oauthHint'))),
           flowError !== ''
             ? h('span', { style: styles.error }, `${t('auth.oauthFailed')}：${flowError}`)
             : null)
@@ -2801,9 +2818,11 @@ window.__ModuleLoader__.load({
           auth.configured === true
             ? h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, disabled: busy, onClick: clear }, t('auth.clear'))
             : null),
-        credentialRejected
-          ? h('span', { style: styles.warn }, t('auth.rejected'))
-          : null,
+        scopeMismatch
+          ? h('span', { style: styles.warn }, scopeMismatchText)
+          : credentialRejected
+            ? h('span', { style: styles.warn }, t('auth.rejected'))
+            : null,
         oauthBlock,
         manualBlock,
         error !== '' ? h('span', { style: styles.error }, error) : null,

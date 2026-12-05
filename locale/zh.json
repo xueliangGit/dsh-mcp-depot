@@ -17,5 +17,7 @@
   "auth.oauthUnsupported": "当前服务不是 HTTP 服务，不支持浏览器授权，请手动填写。",
   "auth.manual": "手动填写 token",
   "auth.oauthRestart": "重新授权（浏览器）",
-  "auth.oauthHintConfigured": "当前凭据可正常使用；若被吊销或权限不足，重新走一次浏览器授权即可。"
+  "auth.oauthHintConfigured": "当前凭据可正常使用；若被吊销或权限不足，重新走一次浏览器授权即可。",
+  "auth.scopeMismatch": "授权服务器签发的是 scope={granted}，而该服务要求 scope={required}——重签无法改变这一点，需要服务端放行，或用下方「手动填写 token」粘贴一个带该 scope 的令牌。",
+  "auth.oauthHintBlocked": "重签仍会拿到同样的 scope，除非服务端调整授权配置。"
 }

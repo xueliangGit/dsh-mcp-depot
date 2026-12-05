@@ -217,3 +217,19 @@ test('OAuth：完整授权码 + PKCE 流程（本地 mock 授权服务器）', a
     mock.close();
   }
 });
+
+test('scopeInfo：授权 scope 诊断信息可持久化且驱动 UI 判定', async () => {
+  const { normalizeServerPrefs, applyPrefsPatch } = await import('../lib/prefs.js');
+  const merged = applyPrefsPatch({}, { scopeInfo: { granted: 'auth_all', required: 'mcp' } });
+  assert.deepEqual(merged.scopeInfo, { granted: 'auth_all', required: 'mcp' });
+  const long = normalizeServerPrefs({ scopeInfo: { granted: 'x'.repeat(500), required: '' } });
+  assert.equal(long.scopeInfo.granted.length, 200);
+});
+
+test('decodeJwtScope：能读出 JWT 的 scope 声明', async () => {
+  const { decodeJwtScope } = await import('../lib/oauth.js');
+  const payload = Buffer.from(JSON.stringify({ scope: 'auth_all' })).toString('base64url');
+  const token = `a.${payload}.c`;
+  assert.equal(decodeJwtScope(token), 'auth_all');
+  assert.equal(decodeJwtScope('not-a-jwt'), undefined);
+});
