@@ -275,7 +275,7 @@ npm test        # node --test test/*.test.mjs
 
 ```bash
 # npm（推荐）
-dsh plugin --profile desktop add @xueliangGit/dsh-mcp-hub
+dsh plugin --profile desktop add @xuelianggit/dsh-mcp-hub
 
 # GitHub 源码
 dsh plugin --profile desktop add github:xueliangGit/dsh-mcp-hub
@@ -284,8 +284,8 @@ dsh plugin --profile desktop add github:xueliangGit/dsh-mcp-hub
 dsh plugin --profile desktop add /path/to/dsh-mcp-hub
 ```
 
-或在 profile 的 `package.json` 里加 `"@xueliangGit/dsh-mcp-hub": "^0.6.0"`，
-并把 `@xueliangGit/dsh-mcp-hub` 放进 `dsh.profile.bundles`。
+或在 profile 的 `package.json` 里加 `"@xuelianggit/dsh-mcp-hub": "^0.6.0"`，
+并把 `@xuelianggit/dsh-mcp-hub` 放进 `dsh.profile.bundles`。
 
 > 需要 DSH `>=0.2.1-rc.1 <0.3.0-0`。
 >
