@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 
-import { normalizeCatalogEntry, extractEntries } from '../lib/catalog.js';
-import { autoTagsOf, decorateServers } from '../lib/inventory.js';
+import { normalizeCatalogEntry, extractEntries, createCatalog } from '../lib/catalog.js';
+import { autoTagsOf, decorateServers, facetTagCounts } from '../lib/inventory.js';
+import { detectApp, groupServersByApp, detectVendor, groupServersByTag } from '../lib/apps.js';
 import { normalizeMarket, normalizeRegistries, applyPrefsPatch, emptyPrefs } from '../lib/prefs.js';
 import { normalizeCredential, maskSecret, credentialView, credentialHeaders, CredentialStore } from '../lib/credentials.js';
 import * as oauth from '../lib/oauth.js';
@@ -13,6 +17,33 @@ test('extractEntries 兼容三种目录形态', () => {
   assert.equal(extractEntries({ items: [{ id: 'a' }, { id: 'b' }] }).length, 2);
   assert.equal(extractEntries([{ id: 'a' }]).length, 1);
   assert.equal(extractEntries({ nope: true }).length, 0);
+});
+
+test('市场「已安装」以现存服务为准：清单里删掉后不能还显示已安装', async () => {
+  const catalog = createCatalog({
+    config: {
+      catalogPath: join(tmpdir(), `hub-catalog-${randomUUID()}.json`),
+      registryUrls: [{ id: 'r', label: 'R', url: 'https://example.com/catalog.json' }],
+    },
+    prefs: {
+      snapshot: () => ({
+        ui: {},
+        servers: {
+          ghost: { market: { id: 'pkg-ghost', sourceId: 'r' } },
+          real: { market: { id: 'pkg-real', sourceId: 'r' } },
+        },
+      }),
+    },
+  });
+
+  // 只给 prefs 里的市场标记：两个都算「已安装」（老行为，会留下幽灵）
+  assert.equal((await catalog.installed()).size, 2);
+
+  // 传了现存服务名单：只有还活着的才算
+  const installed = await catalog.installed({ live: new Set(['real']) });
+  assert.equal(installed.has('pkg-ghost'), false, '服务已删，市场标记只是残留，不能再算已安装');
+  assert.equal(installed.has('pkg-real'), true);
+  assert.equal(installed.size, 1);
 });
 
 test('normalizeCatalogEntry 归一 transport 并丢弃非法条目', () => {
@@ -30,6 +61,182 @@ test('normalizeCatalogEntry 归一 transport 并丢弃非法条目', () => {
 test('autoTagsOf 产出来源/传输/状态标签', () => {
   const tags = autoTagsOf({ origin: 'market', transport: 'streamable-http', status: 'connected' });
   assert.deepEqual(tags, ['origin:market', 'transport:streamable-http', 'status:connected']);
+});
+
+test('标签分面计数：每个标签显示「加上它之后还剩几个」，而不是全局个数', () => {
+  const servers = [
+    { id: 'a', serverName: 'a', tags: ['内网', '研发'], status: 'connected' },
+    { id: 'b', serverName: 'b', tags: ['内网', '生产'], status: 'connected' },
+    { id: 'c', serverName: 'c', tags: ['研发'], status: 'connected' },
+    { id: 'd', serverName: 'd', tags: ['研发', '生产'], status: 'connected' },
+  ];
+
+  // 不带任何筛选：全局个数
+  const all = facetTagCounts(servers, { selected: [] });
+  const byTag = new Map(all.map((item) => [item.tag, item.count]));
+  assert.equal(byTag.get('内网'), 2);
+  assert.equal(byTag.get('研发'), 3);
+  assert.equal(byTag.get('生产'), 2);
+
+  // 选了「研发」之后：「内网」应显示加上它之后还剩几个（a），不是全局的 2
+  const withResearch = facetTagCounts(servers, { selected: ['研发'] });
+  const after = new Map(withResearch.map((item) => [item.tag, item.count]));
+  assert.equal(after.get('内网'), 1, '「内网」应显示交叉后剩余 1 个');
+  assert.equal(after.get('生产'), 1, '「生产」应显示交叉后剩余 1 个');
+  // 选中的标签本身显示的是「如果取消它，还剩几个」——保持稳定，不跳数
+  assert.equal(after.get('研发'), 3, '选中标签的计数保持自身总数，不因其它筛选跳变');
+
+  // 组合筛选后为空集时，所有标签计数归零（而不是保留旧值误导用户）
+  const empty = facetTagCounts(servers, { selected: ['内网', '生产'] });
+  const emptyMap = new Map(empty.map((item) => [item.tag, item.count]));
+  assert.equal(emptyMap.get('研发'), 0);
+});
+
+test('分面计数先过掉基线筛选（状态/来源/服务商），标签本身最后算', () => {
+  const servers = [
+    { serverName: 'a', tags: ['内网', '研发'], status: 'connected', origin: 'managed' },
+    { serverName: 'b', tags: ['内网'], status: 'failed', origin: 'managed' },
+    { serverName: 'c', tags: ['研发'], status: 'connected', origin: 'market' },
+  ];
+  const connectedOnly = (server) => server.status === 'connected';
+
+  const plain = new Map(facetTagCounts(servers, { selected: [] }).map((i) => [i.tag, i.count]));
+  assert.equal(plain.get('内网'), 2, '不带基线筛选时按全局算');
+  assert.equal(plain.get('研发'), 2);
+
+  const scoped = new Map(
+    facetTagCounts(servers, { selected: [], baseFilter: connectedOnly }).map((i) => [i.tag, i.count]),
+  );
+  assert.equal(scoped.get('内网'), 1, '基线只留 connected，「内网」应只剩 a');
+  assert.equal(scoped.get('研发'), 2, 'a 和 c 都是 connected 且带「研发」');
+});
+
+test('插件不内置任何具体 MCP：没有产品目录', async () => {
+  const apps = await import('../lib/apps.js');
+  assert.equal('VENDOR_CATALOG' in apps, false, '不应再有内置厂商目录');
+  assert.equal('APP_CATALOG' in apps, false, '不应再有内置应用目录');
+  assert.equal('suggestTags' in apps, false, '标签建议依赖内置厂商信息，已随目录移除');
+});
+
+test('按域名自动分组：同一可注册域名的不同主机归到一组', () => {
+  const a = detectVendor({ serverName: 'svc-a', url: 'https://mcp.example.com/v1' });
+  const b = detectVendor({ serverName: 'svc-b', url: 'https://api.example.com/v2' });
+  assert.equal(a.id, 'host:example.com');
+  assert.equal(b.id, a.id, '同域名下的不同主机归为一组');
+  assert.equal(a.name, 'example.com', '标题就是域名——来自用户自己的连接地址');
+  assert.equal(a.source, 'host');
+  // 二级公共后缀要整段保留
+  const cn = detectVendor({ serverName: 'x', url: 'https://mcp.foo.com.cn/v1' });
+  assert.equal(cn.id, 'host:foo.com.cn');
+  // 没有 URL 的本地服务退到服务名，不硬凑域名
+  const local = detectVendor({ serverName: 'codegraph' });
+  assert.equal(local.source, 'self');
+});
+
+test('按域名分组：同域多主机合并成一张卡，不同域名分开', () => {
+  const servers = [
+    { serverName: 'svc-a', url: 'https://mcp.example.com/a', status: 'connected', toolCount: 2 },
+    { serverName: 'svc-b', url: 'https://mcp.example.com/b', status: 'no-tools', toolCount: 0 },
+    { serverName: 'other', url: 'https://api.example.org/c', status: 'connected', toolCount: 5 },
+  ];
+  const withApp = servers.map((server) => ({ ...server, app: detectVendor({ serverName: server.serverName, url: server.url }) }));
+  const groups = groupServersByApp(withApp);
+  const byId = new Map(groups.map((group) => [group.id, group]));
+  assert.equal(groups.length, 2);
+  assert.equal(byId.get('host:example.com').total, 2);
+  assert.equal(byId.get('host:example.org').total, 1);
+});
+
+test('域名自动打成标签：按标签视图不用手工打标就能按域名分组', () => {
+  const tags = autoTagsOf({ origin: 'profile', transport: 'http', status: 'connected', app: { domain: 'example.com' } });
+  assert.ok(tags.includes('domain:example.com'), '有域名就该派生 domain: 标签');
+  // 本地服务没有域名，不该凭空造一个
+  assert.equal(autoTagsOf({ origin: 'profile', transport: 'stdio', status: 'connected' }).some((tag) => tag.startsWith('domain:')), false);
+
+  const groups = groupServersByTag([
+    { id: '1', serverName: 'svc-a', status: 'connected', tags: ['domain:example.com', '内网'] },
+    { id: '2', serverName: 'svc-b', status: 'connected', tags: ['domain:example.com'] },
+  ]);
+  const domainGroup = groups.find((group) => group.id === 'tag:domain:example.com');
+  assert.ok(domainGroup, '域名标签要参与分组');
+  assert.equal(domainGroup.name, 'example.com', '组名去掉 domain: 前缀');
+  assert.equal(domainGroup.total, 2);
+  assert.ok(groups.some((group) => group.id === 'tag:内网'), '用户标签照旧成组');
+});
+
+test('detectApp 仍向后兼容：返回的分组描述带域名', () => {
+  const app = detectApp({ serverName: 'svc', endpoint: 'https://mcp.example.com/a' });
+  assert.equal(app.id, 'host:example.com');
+  assert.equal(app.name, 'example.com');
+  assert.equal(app.domain, 'example.com');
+  assert.equal(app.source, 'host');
+});
+
+test('按域名分组：只有 1 个服务的域名也独立成组', () => {
+  const servers = [
+    { serverName: 'svc', status: 'connected', toolCount: 3, app: detectVendor({ serverName: 'svc', url: 'https://mcp.example.com/a' }) },
+    { serverName: 'codegraph', status: 'connected', toolCount: 1, app: detectVendor({ serverName: 'codegraph' }) },
+  ];
+  const groups = groupServersByApp(servers);
+  const byName = new Map(groups.map((group) => [group.name, group]));
+  assert.ok(byName.has('example.com'), '单个服务的域名也要成组，UI 才能给它一张卡片');
+  assert.equal(byName.get('example.com').total, 1);
+  assert.equal(servers[1].app.source, 'self', '本地服务自成一组');
+});
+
+test('按标签分组：市场元数据标签（category: / vendor:）不参与分组，避免同一服务出现在多个组里', () => {
+  // 市场安装时会把目录里的 category / vendor 写成自动标签：
+  //   tags: ['AgentNative', 'category:调研分析', 'vendor:CaziMedia（独立服务）']
+  // 这些和「按服务商」视图的信息重复，把服务复制到几个组里，看着就像同一个服务出现了两次。
+  const servers = [
+    {
+      serverName: 'agentnative-government-open-data',
+      tags: ['AgentNative', 'category:调研分析', 'vendor:CaziMedia AgentNative（独立服务）'],
+      status: 'connected',
+      toolCount: 22,
+    },
+  ];
+  const groups = groupServersByTag(servers);
+  const ids = groups.map((group) => group.id);
+
+  assert.equal(ids.filter((id) => id === 'tag:category:调研分析').length, 0, 'category: 不该成为分组');
+  assert.equal(ids.filter((id) => id.startsWith('tag:vendor:')).length, 0, 'vendor: 不该成为分组');
+  // 只剩用户/目录自有的标签这一个分组，服务只出现一次
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].id, 'tag:AgentNative');
+  assert.equal(groups[0].total, 1);
+});
+
+test('按标签分组：打标的服务按标签聚类，没打标的进「未分组」', () => {
+  const servers = [
+    { serverName: 'gateway-prod', tags: ['内网', '接口'], status: 'connected', toolCount: 5 },
+    { serverName: 'gateway-inte', tags: ['内网'], status: 'no-tools', toolCount: 0 },
+    { serverName: 'yunxiao', tags: ['研发'], status: 'connected', toolCount: 12 },
+    { serverName: 'jira', tags: [], status: 'connected', toolCount: 55 },
+  ];
+  const groups = groupServersByTag(servers);
+  const byId = new Map(groups.map((group) => [group.id, group]));
+
+  // 有两个标签的服务会在每个标签组里各出现一次（多维度视图，不是分桶）
+  assert.equal(byId.get('tag:内网').total, 2);
+  assert.deepEqual(byId.get('tag:内网').serverNames.sort(), ['gateway-inte', 'gateway-prod']);
+  assert.equal(byId.get('tag:接口').total, 1);
+  assert.equal(byId.get('tag:研发').total, 1);
+
+  // 没打标签的不能凭空消失：单独进「未分组」
+  const untagged = byId.get('tag:__untagged__');
+  assert.ok(untagged, '没打标签的服务要有归处');
+  assert.equal(untagged.total, 1);
+  assert.deepEqual(untagged.serverNames, ['jira']);
+  assert.equal(untagged.name, '未分组');
+
+  // 自动标签（origin:xxx / status:xxx）不该被当成分组依据
+  const withAuto = groupServersByTag([
+    { serverName: 'a', tags: ['origin:profile', 'status:connected'], status: 'connected' },
+    { serverName: 'b', tags: [], status: 'connected' },
+  ]);
+  assert.equal(withAuto.filter((group) => group.id.startsWith('tag:origin:')).length, 0);
+  assert.equal(withAuto.filter((group) => group.id.startsWith('tag:status:')).length, 0);
 });
 
 test('decorateServers 让市场记录优先于受管来源', () => {
@@ -232,4 +439,592 @@ test('decodeJwtScope：能读出 JWT 的 scope 声明', async () => {
   const token = `a.${payload}.c`;
   assert.equal(decodeJwtScope(token), 'auth_all');
   assert.equal(decodeJwtScope('not-a-jwt'), undefined);
+});
+
+test('credentialFreshness：区分无凭据/静态/新鲜/临期/过期', async () => {
+  const { credentialFreshness, REFRESH_LEAD_MS } = await import('../lib/credentials.js');
+  const now = 1_000_000;
+  const oauth = (expiresAt, refreshToken = 'rt') => ({ kind: 'oauth', value: 'at', refreshToken, expiresAt });
+
+  assert.equal(credentialFreshness(undefined).state, 'none');
+  assert.equal(credentialFreshness({ kind: 'header', header: 'Authorization', value: 'x' }).state, 'static');
+  // 服务端没给 expires_in 时不当作过期
+  assert.equal(credentialFreshness({ kind: 'oauth', value: 'at' }).state, 'fresh');
+  assert.equal(credentialFreshness(oauth(now + 3_600_000), { leadMs: REFRESH_LEAD_MS, now }).state, 'fresh');
+  assert.equal(credentialFreshness(oauth(now + 60_000), { leadMs: REFRESH_LEAD_MS, now }).state, 'expiring');
+  assert.equal(credentialFreshness(oauth(now - 1), { leadMs: REFRESH_LEAD_MS, now }).state, 'expired');
+  assert.equal(credentialFreshness(oauth(now - 1, ''), { now }).refreshable, false);
+});
+
+test('AutoRefresher：临期才续、并发去重、失败记录并冷却', async () => {
+  const { AutoRefresher } = await import('../lib/refresh.js');
+  let clock = 1_000_000;
+  const calls = [];
+  let fail = false;
+  const refresher = new AutoRefresher({
+    renew: async (serverName) => {
+      calls.push(serverName);
+      if (fail) throw new Error('refresh_token 已失效');
+    },
+    now: () => clock,
+    leadMs: 5 * 60_000,
+    cooldownMs: 1_000,
+    retryMs: 60_000,
+  });
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const expiring = { kind: 'oauth', value: 'at', refreshToken: 'rt', expiresAt: clock + 60_000 };
+  const fresh = { kind: 'oauth', value: 'at', refreshToken: 'rt', expiresAt: clock + 3_600_000 };
+
+  // 还早就不续；header/env 凭据没有续期概念
+  refresher.ensure('s1', fresh);
+  assert.equal(refresher.statusOf('s1').state, 'idle');
+  assert.equal(refresher.shouldRenew({ kind: 'header', value: 'x' }), false);
+  // 没有 refresh_token 也不能自动续
+  assert.equal(refresher.shouldRenew({ kind: 'oauth', value: 'at', expiresAt: clock - 1 }), false);
+  assert.equal(calls.length, 0);
+
+  // 同一服务连续 ensure 只触发一次续期（面板 15s 轮询不会叠加请求）
+  refresher.ensure('s1', expiring);
+  refresher.ensure('s1', expiring);
+  await tick();
+  assert.deepEqual(calls, ['s1']);
+  assert.equal(refresher.statusOf('s1').state, 'ok');
+
+  // 成功后的冷却期内不重复续
+  refresher.ensure('s1', expiring);
+  await tick();
+  assert.equal(calls.length, 1);
+
+  // 失败：状态与原因可读，冷却期过后才重试
+  fail = true;
+  clock += 5_000;
+  assert.equal(await refresher.sweep([{ serverName: 's2', credential: expiring }]), 0);
+  assert.equal(refresher.statusOf('s2').state, 'failed');
+  assert.match(refresher.statusOf('s2').error, /refresh_token/);
+
+  clock += 1_000;
+  await refresher.sweep([{ serverName: 's2', credential: expiring }]);
+  assert.equal(calls.filter((name) => name === 's2').length, 1);
+
+  // 过了重试间隔再扫：这次成功，状态回到 ok
+  fail = false;
+  clock += 120_000;
+  assert.equal(await refresher.sweep([{ serverName: 's2', credential: expiring }]), 1);
+  assert.equal(refresher.statusOf('s2').state, 'ok');
+
+  // 手动换了凭据：上一次的失败结论清掉
+  refresher.reset('s2');
+  assert.equal(refresher.statusOf('s2').state, 'idle');
+});
+
+test('启动扫描：过期令牌换新并重新注入到运行中的连接', async () => {
+  const { createServer } = await import('node:http');
+  const { mkdtemp, readFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { CredentialStore } = await import('../lib/credentials.js');
+  const { createManager } = await import('../lib/index.js');
+
+  let refreshCalls = 0;
+  const tokenServer = createServer((request, response) => {
+    refreshCalls += 1;
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ access_token: 'at-new', refresh_token: 'rt-new', expires_in: 3600, token_type: 'Bearer' }));
+  });
+  await new Promise((resolve) => tokenServer.listen(0, '127.0.0.1', resolve));
+  const port = tokenServer.address().port;
+
+  const dir = await mkdtemp(join(tmpdir(), 'mcp-hub-refresh-'));
+  const baseConfig = { serverName: 'demo', transport: 'streamable-http', url: 'http://127.0.0.1:9/mcp' };
+  // 模拟一条 profile 静态行：条目由宿主创建，不在受管存储里
+  const entry = { id: 'mcp-demo', options: { id: 'mcp-demo', name: '@deepseek-ai/dsh-mcp-client', config: { ...baseConfig } }, fiber: { config: { ...baseConfig } } };
+  const updates = [];
+  const ctx = {
+    logger: { info() {}, warn() {}, debug() {} },
+    loader: {
+      entries: () => [entry],
+      resolve: (id) => {
+        if (id !== entry.id) throw new Error('missing entry');
+        return entry;
+      },
+      create: async () => {},
+      update: async (id, patch) => {
+        updates.push({ id, patch });
+        Object.assign(entry.options, patch);
+        // 宿主重建 fiber：运行配置要跟着变，探测才读得到新头
+        entry.fiber.config = { ...(entry.fiber.config ?? {}), ...(patch.config ?? {}) };
+      },
+      remove: async () => {},
+    },
+    tools: { schemas: () => [] },
+  };
+
+  try {
+    const seed = new CredentialStore({ path: join(dir, 'credentials.json') });
+    await seed.load();
+    await seed.set('demo', {
+      kind: 'oauth',
+      value: 'at-old',
+      refreshToken: 'rt-old',
+      expiresAt: Date.now() - 1_000,
+      tokenEndpoint: `http://127.0.0.1:${port}/token`,
+      clientId: 'cid',
+    });
+
+    const manager = createManager(ctx, {
+      storePath: join(dir, 'connections.json'),
+      prefsPath: join(dir, 'prefs.json'),
+      credentialsPath: join(dir, 'credentials.json'),
+    });
+    await manager.init();
+    manager.stopAutoRefresh();
+
+    const deadline = Date.now() + 3_000;
+    let saved;
+    while (Date.now() < deadline) {
+      saved = JSON.parse(await readFile(join(dir, 'credentials.json'), 'utf8'));
+      if (saved?.servers?.demo?.value === 'at-new') break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+
+    assert.equal(refreshCalls, 1);
+    assert.equal(saved.servers.demo.value, 'at-new');
+    assert.equal(saved.servers.demo.refreshToken, 'rt-new');
+    // 换完令牌必须重连一次，否则连接还带着旧的 Authorization 头
+    const injected = updates.find((item) => item.patch?.config?.headers?.Authorization === 'Bearer at-new');
+    assert.ok(injected, '新令牌应被注入到条目配置');
+    assert.equal(injected.id, 'mcp-demo');
+    assert.equal(entry.options.config.headers['X-Keep'], undefined);
+  } finally {
+    tokenServer.close();
+  }
+});
+
+test('探针实测：服务可连但工具没进全局表时，面板显示实测工具数而不是 0', async () => {
+  const { createServer } = await import('node:http');
+  const { mkdtemp } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { createManager } = await import('../lib/index.js');
+
+  // 本地 mock MCP 服务：initialize + tools/list 都正常
+  const mock = createServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => { body += chunk; });
+    request.on('end', () => {
+      const payload = JSON.parse(body || '{}');
+      const reply = (result) => {
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ jsonrpc: '2.0', id: payload.id, result }));
+      };
+      if (payload.method === 'initialize') {
+        reply({ protocolVersion: '2025-06-18', capabilities: {}, serverInfo: { name: 'mock', version: '1' } });
+        return;
+      }
+      if (payload.method === 'tools/list') {
+        reply({ tools: [{ name: 'alpha' }, { name: 'beta' }, { name: 'gamma' }] });
+        return;
+      }
+      reply({});
+    });
+  });
+  await new Promise((resolve) => mock.listen(0, '127.0.0.1', resolve));
+  const port = mock.address().port;
+
+  const dir = await mkdtemp(join(tmpdir(), 'mcp-hub-tools-'));
+  // 关键：这个服务的工具**没有**注册进全局工具表（ctx.tools.schemas() 为空），
+  // 但服务本身完全正常——这正是「实际能用，面板却显示没有工具」的现场。
+  const baseConfig = { serverName: 'demo', transport: 'streamable-http', url: `http://127.0.0.1:${port}/mcp` };
+  const entry = { id: 'mcp-demo', options: { id: 'mcp-demo', name: '@deepseek-ai/dsh-mcp-client', config: { ...baseConfig } }, fiber: { config: { ...baseConfig } } };
+  const ctx = {
+    logger: { info() {}, warn() {}, debug() {} },
+    loader: {
+      entries: () => [entry],
+      resolve: (id) => {
+        if (id !== entry.id) throw new Error('missing entry');
+        return entry;
+      },
+      create: async () => {},
+      update: async () => {},
+      remove: async () => {},
+    },
+    tools: { schemas: () => [] },
+  };
+
+  try {
+    const manager = createManager(ctx, {
+      storePath: join(dir, 'connections.json'),
+      prefsPath: join(dir, 'prefs.json'),
+      credentialsPath: join(dir, 'credentials.json'),
+    });
+    await manager.init();
+    manager.stopAutoRefresh();
+
+    const result = await manager.probe('demo');
+    assert.equal(result.ok, true, '服务应探测成功');
+    assert.equal(result.toolCount, 3, '工具数应来自探针的 tools/list');
+
+    // 面板读到的服务清单：工具数以探针实测为准，并说明工具未注册进全局表
+    const state = manager.state();
+    const server = state.servers.find((item) => item.serverName === 'demo');
+    assert.equal(server.toolCount, 3, '清单里的工具数应是探针实测值');
+    assert.equal(server.registeredToolCount, 0, '全局注册表里确实是 0 件');
+    assert.equal(server.toolsRegistered, false, '应标明工具未注册进全局工具表');
+  } finally {
+    mock.close();
+  }
+});
+
+test('探针错误分类：域名解析不了要能认出是 DNS 不可达', async () => {
+  const { classifyProbeError, describeProbeFailure } = await import('../lib/probe.js');
+  // fetch 的 DNS 失败：cause.code 是 ENOTFOUND，message 只有 "fetch failed"
+  const dnsError = Object.assign(new Error('fetch failed'), {
+    cause: Object.assign(new Error('getaddrinfo ENOTFOUND host'), { code: 'ENOTFOUND' }),
+  });
+  assert.equal(classifyProbeError(dnsError), 'dns_error');
+  // NXDOMAIN 与 EAI_AGAIN 也要归到 DNS
+  assert.equal(classifyProbeError(Object.assign(new Error('fetch failed'), { code: 'ENOTFOUND' })), 'dns_error');
+  assert.equal(classifyProbeError(new Error('getaddrinfo EAI_AGAIN host')), 'dns_error');
+
+  // 光有 "fetch failed" 用户看不出是域名问题：说明里要点名域名并说清不是令牌问题
+  const described = describeProbeFailure(dnsError, 'https://gateway-inte.example.com/168/mcp');
+  assert.match(described, /域名解析失败/);
+  assert.match(described, /gateway-inte\.example\.com/);
+  assert.match(described, /不是令牌/);
+  // 连接拒绝也要说人话
+  const refused = describeProbeFailure(Object.assign(new Error('fetch failed'), { cause: { code: 'ECONNREFUSED' } }), 'http://127.0.0.1:9/mcp');
+  assert.match(refused, /连接被拒绝/);
+});
+
+test('启动注入：profile 静态行也要用已保存的凭据，否则重启后连不上', async () => {
+  const { mkdtemp, readFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { CredentialStore } = await import('../lib/credentials.js');
+  const { createManager } = await import('../lib/index.js');
+
+  const dir = await mkdtemp(join(tmpdir(), 'mcp-hub-boot-'));
+  // profile 静态行：条目由宿主按 patch 创建，不在受管存储里
+  const baseConfig = { serverName: 'demo', transport: 'streamable-http', url: 'http://127.0.0.1:9/mcp' };
+  const entry = { id: 'mcp-demo', options: { id: 'mcp-demo', name: '@deepseek-ai/dsh-mcp-client', config: { ...baseConfig } }, fiber: { config: { ...baseConfig } } };
+  const updates = [];
+  const ctx = {
+    logger: { info() {}, warn() {}, debug() {} },
+    loader: {
+      entries: () => [entry],
+      resolve: (id) => {
+        if (id !== entry.id) throw new Error('missing entry');
+        return entry;
+      },
+      create: async () => {},
+      update: async (id, patch) => {
+        updates.push({ id, patch });
+        Object.assign(entry.options, patch);
+        // 宿主重建 fiber：运行配置要跟着变，探测才读得到新头
+        entry.fiber.config = { ...(entry.fiber.config ?? {}), ...(patch.config ?? {}) };
+      },
+      remove: async () => {},
+    },
+    tools: { schemas: () => [] },
+  };
+
+  try {
+    const seed = new CredentialStore({ path: join(dir, 'credentials.json') });
+    await seed.load();
+    await seed.set('demo', { kind: 'header', header: 'Authorization', scheme: 'Bearer ', value: 'tok-static' });
+
+    const manager = createManager(ctx, {
+      storePath: join(dir, 'connections.json'),
+      prefsPath: join(dir, 'prefs.json'),
+      credentialsPath: join(dir, 'credentials.json'),
+    });
+    await manager.init();
+    manager.stopAutoRefresh();
+
+    // 关键断言：启动时就把凭据注入了 profile 行（否则重启后连接裸奔，必然 401）
+    const injected = updates.find((item) => item.patch?.config?.headers?.Authorization === 'Bearer tok-static');
+    assert.ok(injected, 'profile 静态行启动时应注入已保存的凭据');
+    assert.equal(injected.id, 'mcp-demo');
+  } finally {
+    // noop
+  }
+});
+
+test('OAuth 续期：必须带 resource 与 scope，否则新 token 会被资源端判 invalid_token', async () => {
+  const { createServer } = await import('node:http');
+  const { refreshAccessToken } = await import('../lib/oauth.js');
+
+  let captured;
+  const tokenServer = createServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => { body += chunk; });
+    request.on('end', () => {
+      captured = new URLSearchParams(body);
+      response.writeHead(200, { 'content-type': 'application/json' });
+      // 故意不回 scope：续期后必须沿用请求里的 scope，不能丢
+      response.end(JSON.stringify({ access_token: 'at-new', refresh_token: 'rt-new', expires_in: 3600, token_type: 'Bearer' }));
+    });
+  });
+  await new Promise((resolve) => tokenServer.listen(0, '127.0.0.1', resolve));
+  const port = tokenServer.address().port;
+
+  try {
+    const out = await refreshAccessToken({
+      kind: 'oauth',
+      value: 'at-old',
+      refreshToken: 'rt-old',
+      tokenEndpoint: `http://127.0.0.1:${port}/token`,
+      clientId: 'cid',
+      resource: 'https://gateway.example.com/297/mcp',
+      scope: 'mcp',
+    });
+
+    // RFC 8707：授权码换 token 带了 resource，续期也必须重复一遍，
+    // 否则签发出来的 token 受众不对，资源端直接 401 invalid_token。
+    assert.equal(captured.get('resource'), 'https://gateway.example.com/297/mcp');
+    assert.equal(captured.get('scope'), 'mcp');
+    assert.equal(out.accessToken, 'at-new');
+    assert.equal(out.refreshToken, 'rt-new');
+    assert.equal(out.scope, 'mcp', '服务端没回 scope 时应沿用请求的 scope');
+  } finally {
+    tokenServer.close();
+  }
+});
+
+test('探针遇 401：自动强制续期一次并重试，不用等令牌自然到期', async () => {
+  const { createServer } = await import('node:http');
+  const { mkdtemp } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { CredentialStore } = await import('../lib/credentials.js');
+  const { createManager } = await import('../lib/index.js');
+
+  const { readFile } = await import('node:fs/promises');
+
+  // 资源端：BadToken 一律 401 invalid_token，GoodToken 正常返回 1 个工具
+  const mcpServer = createServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => { body += chunk; });
+    request.on('end', () => {
+      if (request.headers.authorization !== 'Bearer GoodToken') {
+        response.writeHead(401, {
+          'content-type': 'application/json',
+          'www-authenticate': 'Bearer error="invalid_token", error_description="token audience mismatch"',
+        });
+        response.end(JSON.stringify({ error: 'invalid_token' }));
+        return;
+      }
+      const payload = JSON.parse(body || '{}');
+      const reply = (result) => {
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ jsonrpc: '2.0', id: payload.id, result }));
+      };
+      if (payload.method === 'initialize') {
+        reply({ protocolVersion: '2025-06-18', capabilities: {}, serverInfo: { name: 'mock', version: '1' } });
+        return;
+      }
+      if (payload.method === 'tools/list') {
+        reply({ tools: [{ name: 'alpha' }] });
+        return;
+      }
+      reply({});
+    });
+  });
+  await new Promise((resolve) => mcpServer.listen(0, '127.0.0.1', resolve));
+  const mcpPort = mcpServer.address().port;
+
+  // token 端点：签发受众正确的 GoodToken，并记录续期请求带了什么
+  let refreshBody;
+  const tokenServer = createServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => { body += chunk; });
+    request.on('end', () => {
+      refreshBody = new URLSearchParams(body);
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ access_token: 'GoodToken', expires_in: 3600, token_type: 'Bearer' }));
+    });
+  });
+  await new Promise((resolve) => tokenServer.listen(0, '127.0.0.1', resolve));
+  const tokenPort = tokenServer.address().port;
+
+  const dir = await mkdtemp(join(tmpdir(), 'mcp-hub-401-'));
+  const url = `http://127.0.0.1:${mcpPort}/mcp`;
+  const baseConfig = { serverName: 'demo', transport: 'streamable-http', url, headers: { Authorization: 'Bearer BadToken' } };
+  const entry = {
+    id: 'mcp-demo',
+    options: { id: 'mcp-demo', name: '@deepseek-ai/dsh-mcp-client', config: { ...baseConfig } },
+    fiber: { config: { ...baseConfig } },
+  };
+  const updates = [];
+  const ctx = {
+    logger: { info() {}, warn() {}, debug() {} },
+    loader: {
+      entries: () => [entry],
+      resolve: (id) => {
+        if (id !== entry.id) throw new Error('missing entry');
+        return entry;
+      },
+      create: async () => {},
+      update: async (id, patch) => {
+        updates.push({ id, patch });
+        // 真实宿主会重建 fiber：这里同步，保证后续探测读到新头
+        Object.assign(entry.options, patch);
+        entry.fiber.config = { ...(entry.fiber.config ?? {}), ...(patch.config ?? {}) };
+      },
+      remove: async () => {},
+    },
+    tools: { schemas: () => [] },
+  };
+
+  try {
+    const seed = new CredentialStore({ path: join(dir, 'credentials.json') });
+    await seed.load();
+    await seed.set('demo', {
+      kind: 'oauth',
+      value: 'BadToken',
+      refreshToken: 'rt-1',
+      tokenEndpoint: `http://127.0.0.1:${tokenPort}/token`,
+      clientId: 'cid',
+      resource: url,
+      scope: 'mcp',
+      // 离到期还远：证明是「401 触发续期」，不是「临期续期」
+      expiresAt: Date.now() + 3_600_000,
+    });
+
+    const manager = createManager(ctx, {
+      storePath: join(dir, 'connections.json'),
+      prefsPath: join(dir, 'prefs.json'),
+      credentialsPath: join(dir, 'credentials.json'),
+    });
+    await manager.init();
+    manager.stopAutoRefresh();
+
+    const result = await manager.probe('demo');
+    assert.equal(result.ok, true, '续期后重试应成功');
+    assert.equal(result.toolCount, 1);
+    assert.ok(refreshBody, '401 应触发一次强制续期');
+    assert.equal(refreshBody.get('resource'), url, '强制续期同样要带 resource');
+    assert.equal(refreshBody.get('scope'), 'mcp');
+
+    const saved = JSON.parse(await readFile(join(dir, 'credentials.json'), 'utf8'));
+    assert.equal(saved.servers.demo.value, 'GoodToken');
+    assert.equal(saved.servers.demo.expiresAt > Date.now(), true);
+  } finally {
+    mcpServer.close();
+    tokenServer.close();
+  }
+});
+
+test('注入竞态：宿主晚一步才把新头落到运行配置时，探针不能拿旧 token 去撞 401', async () => {
+  const { createServer } = await import('node:http');
+  const { mkdtemp } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { CredentialStore } = await import('../lib/credentials.js');
+  const { createManager } = await import('../lib/index.js');
+
+  let refreshCalls = 0;
+  // 资源端：只认 GoodToken
+  const mcpServer = createServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => { body += chunk; });
+    request.on('end', () => {
+      if (request.headers.authorization !== 'Bearer GoodToken') {
+        response.writeHead(401, { 'content-type': 'application/json', 'www-authenticate': 'Bearer error="invalid_token"' });
+        response.end(JSON.stringify({ error: 'invalid_token' }));
+        return;
+      }
+      const payload = JSON.parse(body || '{}');
+      const reply = (result) => {
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ jsonrpc: '2.0', id: payload.id, result }));
+      };
+      if (payload.method === 'initialize') {
+        reply({ protocolVersion: '2025-06-18', capabilities: {}, serverInfo: { name: 'mock', version: '1' } });
+        return;
+      }
+      if (payload.method === 'tools/list') {
+        reply({ tools: [{ name: 'alpha' }, { name: 'beta' }] });
+        return;
+      }
+      reply({});
+    });
+  });
+  await new Promise((resolve) => mcpServer.listen(0, '127.0.0.1', resolve));
+  const mcpPort = mcpServer.address().port;
+
+  let refreshBody;
+  const tokenServer = createServer((request, response) => {
+    refreshCalls += 1;
+    let body = '';
+    request.on('data', (chunk) => { body += chunk; });
+    request.on('end', () => {
+      refreshBody = new URLSearchParams(body);
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ access_token: 'GoodToken', expires_in: 3600 }));
+    });
+  });
+  await new Promise((resolve) => tokenServer.listen(0, '127.0.0.1', resolve));
+  const tokenPort = tokenServer.address().port;
+
+  const dir = await mkdtemp(join(tmpdir(), 'mcp-hub-race-'));
+  const url = `http://127.0.0.1:${mcpPort}/mcp`;
+  const staleConfig = { serverName: 'demo', transport: 'streamable-http', url, headers: { Authorization: 'Bearer OldToken' } };
+  const entry = {
+    id: 'mcp-demo',
+    options: { id: 'mcp-demo', name: '@deepseek-ai/dsh-mcp-client', config: { ...staleConfig } },
+    fiber: { config: { ...staleConfig } },
+  };
+  const ctx = {
+    logger: { info() {}, warn() {}, debug() {} },
+    loader: {
+      entries: () => [entry],
+      resolve: (id) => {
+        if (id !== entry.id) throw new Error('missing entry');
+        return entry;
+      },
+      create: async () => {},
+      update: async (id, patch) => {
+        Object.assign(entry.options, patch);
+        // 真实宿主里 fiber 重建是异步的：这里故意晚 120ms 才让运行配置生效
+        setTimeout(() => {
+          entry.fiber.config = { ...(entry.fiber.config ?? {}), ...(patch.config ?? {}) };
+        }, 120);
+      },
+      remove: async () => {},
+    },
+    tools: { schemas: () => [] },
+  };
+
+  try {
+    const seed = new CredentialStore({ path: join(dir, 'credentials.json') });
+    await seed.load();
+    await seed.set('demo', {
+      kind: 'oauth',
+      value: 'GoodToken',
+      refreshToken: 'rt-1',
+      tokenEndpoint: `http://127.0.0.1:${tokenPort}/token`,
+      clientId: 'cid',
+      resource: url,
+      scope: 'mcp',
+      expiresAt: Date.now() + 3_600_000,
+    });
+
+    const manager = createManager(ctx, {
+      storePath: join(dir, 'connections.json'),
+      prefsPath: join(dir, 'prefs.json'),
+      credentialsPath: join(dir, 'credentials.json'),
+    });
+    await manager.init();
+    manager.stopAutoRefresh();
+
+    const result = await manager.probe('demo');
+    assert.equal(result.ok, true, '注入后应等运行配置真正生效再探测');
+    assert.equal(result.toolCount, 2);
+    // 关键：凭据本来就是好的，不该为了这次 401 去续期
+    assert.equal(refreshCalls, 0, '配置同步竞态不该被误判成令牌失效');
+  } finally {
+    mcpServer.close();
+    tokenServer.close();
+  }
 });

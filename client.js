@@ -74,16 +74,36 @@ window.__ModuleLoader__.load({
     const zh = {
       nav: { label: 'MCP 中心' },
       title: 'MCP 中心',
-      subtitle: '自定义接入、面板新增与市场安装的 MCP 服务同表显示，按来源与标签筛选；支持启停、探针、编辑、工具试用与导入导出。',
+      subtitle: '自定义接入、面板新增与市场安装的 MCP 服务同表显示，按状态、来源与标签筛选；支持启停、探针、编辑、工具试用与导入导出。',
       refresh: '刷新',
       loading: '读取中…',
       empty: '当前没有匹配的 MCP 服务。',
+      emptyFiltered: '没有符合当前筛选的服务。',
       errorApi: '管理 API 不可用，请确认 dsh-mcp-hub 已启用且 webApi 为 true。',
       reloadPage: '重新加载页面',
       column: { server: '服务', status: '状态', transport: '传输', tools: '工具', actions: '操作' },
-      status: { connected: '已连接', disabled: '已停用', 'no-tools': '无工具', failed: '加载失败', 'not-provisioned': '未生效' },
+      status: {
+        connected: '已连接',
+        disabled: '已停用',
+        'no-tools': '无工具',
+        failed: '加载失败',
+        'not-provisioned': '未生效',
+        probeFailed: '探测失败',
+      },
+      toolCountUnknown: '工具数未知',
       origin: { profile: '自定义', managed: '面板新增', market: '市场' },
-      filter: { origin: '来源', all: '全部', tags: '标签', clear: '清除标签筛选', matched: '{count} 个匹配' },
+      filter: {
+        origin: '来源', status: '状态', all: '全部', tags: '标签',
+        clear: '清除标签筛选', clearAll: '清除筛选', matched: '{count} 个匹配',
+        noMatch: '当前没有「{label}」状态的服务',
+        chipStatus: '状态：{value}',
+        chipOrigin: '来源：{value}',
+        chipTag: '#{value}',
+        chipApp: '分组：{value}',
+        chipQuery: '搜索“{value}”',
+        tagHint: '标签之间是「与」：会同时带上所有已选标签。数字 = 在你当前筛选下再加上「{value}」之后还剩 {count} 个。',
+        tagEmpty: '在当前筛选下，没有服务能同时满足「{value}」和已选标签。',
+      },
       listHead: { server: '服务', status: '状态', actions: '操作' },
       rowDetail: { show: '详情', hide: '收起' },
       toolsLabel: '工具',
@@ -125,16 +145,24 @@ window.__ModuleLoader__.load({
         oauthFailed: '授权失败',
         oauthCancelled: '已取消授权',
         oauthExpires: '有效期至',
+        expiredShort: '已过期',
+        renewing: '令牌快到期了，正在自动续期…',
+        renewingExpired: '令牌已过期，正在自动续期…',
+        renewFailed: '自动续期失败：{error}。点「重新授权」，或手动粘贴一个新令牌。',
+        expiredNoRefresh: '令牌已过期，而且这条凭据没有 refresh_token，无法自动续期；请点「重新授权」或手动粘贴新令牌。',
+        expiringSoon: '令牌即将到期，进入续期窗口后会自动换新。',
         oauthUnsupported: '当前服务不是 HTTP 服务，不支持浏览器授权，请手动填写。',
         manual: '手动填写 token',
-        rejected: '服务端拒绝了当前凭据（401 / invalid_token）：多半是 scope 不足或 token 已失效，点「重新授权」再试一次。',
+        rejected: '服务端拒绝了当前凭据（401 / invalid_token）：多半是 token 受众/scope 不对或已失效，点「重新授权」再试一次。',
+        rejectedMissing: '服务端返回 401：这个服务需要授权。点上方「一键授权（浏览器）」或「手动填写 token」配置一次即可。',
         scopeMismatch: '授权服务器签发的是 scope={granted}，而该服务要求 scope={required}——重签无法改变这一点，需要服务端放行，或用下方「手动填写 token」粘贴一个带该 scope 的令牌。',
         oauthHintBlocked: '重签仍会拿到同样的 scope，除非服务端调整授权配置。',
         syncing: '授权已应用，正在重连并拉取工具…',
         syncSlow: '授权已应用。工具清单还在同步，稍后会自动刷新；仍为空就点一次「探针」看看。',
         oauthHintConfigured: '当前凭据可正常使用；若被吊销或权限不足，重新走一次浏览器授权即可。',
+        oauthHintRejected: '上次探测被服务端拒绝（401），当前凭据不可用：点上面的按钮重新授权。刚续期仍被拒的话，是授权服务器签发的受众/scope 不对。',
       },
-      tagHint: { category: '分类', vendor: '厂商' },
+      tagHint: { category: '分类', vendor: '厂商', domain: '域名' },
       panel: { label: 'MCP 中心', title: 'MCP 中心' },
       tabs: { list: '清单', market: '市场', sources: '目录源' },
       market: {
@@ -200,31 +228,33 @@ window.__ModuleLoader__.load({
       provisionFailures: '有 {count} 条受管记录未生效：',
       toggleFailed: '操作失败：{message}',
       probeOk: '{latency}ms · {count} 个工具',
+      toolsNotRegistered: '工具未注册',
+      toolsNotRegisteredHint: '服务本身连通并提供了 {count} 个工具，但这些工具没有注册进全局工具表，模型暂时不能直接调用。',
       copyDiagnostics: '复制诊断',
       probeFailed: '探测失败：{message}',
       probeStderr: 'stderr（已脱敏）',
       pin: { pin: '收藏', unpin: '取消收藏' },
-      tags: { label: '标签', edit: '编辑标签', add: '添加标签', placeholder: '标签，用逗号分隔', save: '保存标签' },
+      tags: { label: '标签', edit: '编辑标签', add: '添加标签', placeholder: '标签，用逗号分隔', save: '保存标签', untagged: '未分组' },
       note: { add: '添加备注', edit: '编辑备注', placeholder: '备注（只存本地偏好文件）', save: '保存备注', label: '备注' },
       history: { label: '最近探测', ok: '成功', fail: '失败', none: '暂无探针历史' },
-      view: { apps: '按应用', flat: '平铺', label: '视图' },
+      view: { apps: '按域名', tags: '按标签', flat: '平铺', label: '视图' },
       apps: {
-        filterLabel: '应用',
-        filterAll: '全部应用',
+        filterLabel: '分组',
+        filterAll: '全部分组',
         independent: '独立服务',
         services: '{count} 个服务',
         healthSummary: '{connected} 已连接 · {failed} 失败 · {disabled} 停用',
         rename: '重命名',
         restore: '恢复自动识别',
-        renamePlaceholder: '应用名称',
+        renamePlaceholder: '分组名称（默认是域名）',
         save: '保存',
         cancel: '取消',
         renamed: '已重命名为 {name}',
         restored: '已恢复自动识别',
-        renameFailed: '应用重命名失败：{message}',
-        appSaveFailed: '应用归类保存失败：{message}',
+        renameFailed: '分组重命名失败：{message}',
+        appSaveFailed: '分组保存失败：{message}',
         manual: '手动归类',
-        badgeTitle: '应用：{name}',
+        badgeTitle: '分组：{name}',
         empty: '当前筛选下没有可显示的 MCP 服务。',
       },
       health: {
@@ -412,16 +442,36 @@ window.__ModuleLoader__.load({
     const en = {
       nav: { label: 'MCP Hub' },
       title: 'MCP Hub',
-      subtitle: 'Hand-configured, panel-added and market-installed MCP servers in one list, filtered by source and tags; enable/disable, probe, edit, try tools, import and export.',
+      subtitle: 'Hand-configured, panel-added and market-installed MCP servers in one list, filtered by status, source and tags; enable/disable, probe, edit, try tools, import and export.',
       refresh: 'Refresh',
       loading: 'Loading…',
       empty: 'No matching MCP server.',
+      emptyFiltered: 'No servers match the current filters.',
       errorApi: 'Management API unavailable. Check that dsh-mcp-hub is enabled and webApi is true.',
       reloadPage: 'Reload page',
       column: { server: 'Server', status: 'Status', transport: 'Transport', tools: 'Tools', actions: 'Actions' },
-      status: { connected: 'Connected', disabled: 'Disabled', 'no-tools': 'No tools', failed: 'Failed', 'not-provisioned': 'Not provisioned' },
+      status: {
+        connected: 'Connected',
+        disabled: 'Disabled',
+        'no-tools': 'No tools',
+        failed: 'Failed',
+        'not-provisioned': 'Not provisioned',
+        probeFailed: 'Probe failed',
+      },
+      toolCountUnknown: 'tool count unknown',
       origin: { profile: 'custom', managed: 'panel', market: 'market' },
-      filter: { origin: 'Source', all: 'All', tags: 'Tags', clear: 'Clear tag filters', matched: '{count} matched' },
+      filter: {
+        origin: 'Source', status: 'Status', all: 'All', tags: 'Tags',
+        clear: 'Clear tag filters', clearAll: 'Clear filters', matched: '{count} matched',
+        noMatch: 'No servers with status “{label}”',
+        chipStatus: 'Status: {value}',
+        chipOrigin: 'Source: {value}',
+        chipTag: '#{value}',
+        chipApp: 'App: {value}',
+        chipQuery: 'Search “{value}”',
+        tagHint: 'Tags combine with AND — every selected tag must match. The number is how many servers remain if you also add “{value}”.',
+        tagEmpty: 'Under the current filters, no server has both “{value}” and the tags you already picked.',
+      },
       listHead: { server: 'Server', status: 'Status', actions: 'Actions' },
       rowDetail: { show: 'Details', hide: 'Hide' },
       toolsLabel: 'Tools',
@@ -463,16 +513,24 @@ window.__ModuleLoader__.load({
         oauthFailed: 'Authorization failed',
         oauthCancelled: 'Authorization cancelled',
         oauthExpires: 'Expires',
+        expiredShort: 'expired',
+        renewing: 'Token is about to expire — renewing automatically…',
+        renewingExpired: 'Token expired — renewing automatically…',
+        renewFailed: 'Auto-renew failed: {error}. Re-authorize, or paste a new token manually.',
+        expiredNoRefresh: 'Token expired and this credential has no refresh_token, so it cannot renew automatically. Re-authorize or paste a new token.',
+        expiringSoon: 'Token expires soon; it will be renewed automatically.',
         oauthUnsupported: 'This server is not HTTP-based, so browser authorization is unavailable — paste a token manually.',
         manual: 'Paste a token manually',
-        rejected: 'The server rejected this credential (401 / invalid_token) — usually a missing scope or a revoked token. Try “Re-authorize”.',
+        rejected: 'The server rejected this credential (401 / invalid_token) — usually a wrong token audience/scope or a revoked token. Try “Re-authorize”.',
+        rejectedMissing: 'The server returned 401: this service needs authorization. Use “Authorize in browser” or paste a token manually.',
         scopeMismatch: 'The authorization server issued scope={granted}, but this server requires scope={required}. Re-authorizing cannot fix that — the server side must allow it, or paste a token with the right scope via “Paste a token manually”.',
         oauthHintBlocked: 'Re-authorizing returns the same scope until the server changes its authorization config.',
         syncing: 'Credential applied — reconnecting and fetching tools…',
         syncSlow: 'Credential applied. The tool list is still syncing; it will refresh shortly. If it stays empty, run “Probe”.',
         oauthHintConfigured: 'This credential works. If it is revoked or lacks scope, just authorize again in the browser.',
+        oauthHintRejected: 'The last probe was rejected (401), so this credential is not usable — re-authorize above. If a just-renewed token is still rejected, the issued audience/scope is wrong.',
       },
-      tagHint: { category: 'Category', vendor: 'Vendor' },
+      tagHint: { category: 'Category', vendor: 'Vendor', domain: 'Domain' },
       panel: { label: 'MCP Hub', title: 'MCP Hub' },
       tabs: { list: 'Servers', market: 'Market', sources: 'Sources' },
       market: {
@@ -538,31 +596,33 @@ window.__ModuleLoader__.load({
       provisionFailures: '{count} managed record(s) not provisioned:',
       toggleFailed: 'Action failed: {message}',
       probeOk: '{latency}ms · {count} tools',
+      toolsNotRegistered: 'tools not registered',
+      toolsNotRegisteredHint: 'The server is reachable and exposes {count} tool(s), but they are not registered in the global tool table, so the model cannot call them yet.',
       copyDiagnostics: 'Copy diagnostics',
       probeFailed: 'Probe failed: {message}',
       probeStderr: 'stderr (sanitized)',
       pin: { pin: 'Pin', unpin: 'Unpin' },
-      tags: { label: 'Tags', edit: 'Edit tags', add: 'Add tag', placeholder: 'Tags, comma separated', save: 'Save tags' },
+      tags: { label: 'Tags', edit: 'Edit tags', add: 'Add tag', placeholder: 'Tags, comma separated', save: 'Save tags', untagged: 'Untagged' },
       note: { add: 'Add note', edit: 'Edit note', placeholder: 'Note (local prefs only)', save: 'Save note', label: 'Note' },
       history: { label: 'Recent probes', ok: 'ok', fail: 'fail', none: 'No probe history yet' },
-      view: { apps: 'By app', flat: 'Flat', label: 'View' },
+      view: { apps: 'By domain', tags: 'By tag', flat: 'Flat', label: 'View' },
       apps: {
-        filterLabel: 'App',
-        filterAll: 'All apps',
+        filterLabel: 'Group',
+        filterAll: 'All groups',
         independent: 'Standalone servers',
         services: '{count} servers',
         healthSummary: '{connected} connected · {failed} failed · {disabled} disabled',
         rename: 'Rename',
         restore: 'Restore auto',
-        renamePlaceholder: 'App name',
+        renamePlaceholder: 'Group name (defaults to domain)',
         save: 'Save',
         cancel: 'Cancel',
         renamed: 'Renamed to {name}',
         restored: 'Restored automatic grouping',
-        renameFailed: 'App rename failed: {message}',
-        appSaveFailed: 'Saving app grouping failed: {message}',
+        renameFailed: 'Renaming the group failed: {message}',
+        appSaveFailed: 'Saving the group failed: {message}',
         manual: 'Manual',
-        badgeTitle: 'App: {name}',
+        badgeTitle: 'Group: {name}',
         empty: 'No MCP server matches the current filters.',
       },
       health: {
@@ -802,8 +862,10 @@ window.__ModuleLoader__.load({
         whiteSpace: 'nowrap',
       },
       chipActive: {
-        borderColor: 'var(--mcpmm-border-strong)', background: 'var(--mcpmm-bg-2)', color: 'var(--mcpmm-text)',
-        fontWeight: '600',
+        borderColor: 'color-mix(in srgb, var(--mcpmm-text) 42%, transparent)',
+        background: 'color-mix(in srgb, var(--mcpmm-text) 9%, transparent)',
+        color: 'var(--mcpmm-text)',
+        fontWeight: '650',
       },
       segmented: {
         display: 'inline-flex', alignItems: 'center', gap: '2px', padding: '3px', borderRadius: '8px',
@@ -1008,6 +1070,11 @@ window.__ModuleLoader__.load({
       emptyState: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', padding: '40px 16px', border: '1px dashed var(--mcpmm-border)', borderRadius: '11px' },
       emptyIcon: { fontSize: '22px', lineHeight: '1', opacity: '.55' },
       emptyText: { fontSize: '12px', color: 'var(--mcpmm-text-2)', textAlign: 'center' },
+      emptyFilters: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', justifyContent: 'center', marginTop: '6px' },
+      emptyChip: {
+        fontSize: '11.5px', padding: '2px 8px', borderRadius: '999px', color: 'var(--mcpmm-text)',
+        background: 'var(--mcpmm-bg-1)', border: '1px solid var(--mcpmm-border)',
+      },
       footerNote: { display: 'flex', flexWrap: 'wrap', gap: '4px 14px', fontSize: '11px', lineHeight: '16px', color: 'var(--mcpmm-text-2)', opacity: '.82' },
 
       // ── 工具中心 ──────────────────────────────────────────────
@@ -1043,6 +1110,13 @@ window.__ModuleLoader__.load({
       overlay: { position: 'fixed', inset: '0', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', background: 'rgba(8,10,16,.5)', backdropFilter: 'blur(6px)', zIndex: '60' },
       drawer: { display: 'flex', flexDirection: 'column', gap: '12px', width: 'min(820px, 92vw)', maxHeight: '86vh', overflow: 'auto', padding: '18px 20px', borderRadius: '14px', background: 'var(--mcpmm-bg-base)', border: '1px solid var(--mcpmm-border)', boxShadow: '0 24px 64px rgba(0,0,0,.28)' },
       drawerHeader: { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' },
+      // 右侧抽屉（编辑/新增）：列表留在原处，表单贴右，底部按钮常驻
+      overlaySide: { position: 'fixed', inset: '0', zIndex: '60', display: 'flex', justifyContent: 'flex-end', background: 'rgba(8,10,16,.38)', backdropFilter: 'blur(2px)' },
+      sideDrawer: { display: 'flex', flexDirection: 'column', width: '560px', maxWidth: '94vw', height: '100%', background: 'var(--mcpmm-bg-base)', borderLeft: '1px solid var(--mcpmm-border)', boxShadow: '-24px 0 64px rgba(0,0,0,.18)' },
+      sideHead: { display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '15px 18px 12px', borderBottom: '1px solid var(--mcpmm-border)' },
+      sideBody: { flex: '1 1 auto', minHeight: '0', overflow: 'auto', padding: '14px 18px 18px', display: 'flex', flexDirection: 'column', gap: '11px' },
+      sideFoot: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '8px', padding: '11px 18px', borderTop: '1px solid var(--mcpmm-border)', background: 'var(--mcpmm-bg-base)' },
+      iconButton: { marginLeft: 'auto', width: '28px', height: '28px', flex: '0 0 auto', display: 'grid', placeItems: 'center', padding: '0', borderRadius: '8px', border: '1px solid var(--mcpmm-border)', background: 'var(--mcpmm-bg-base)', color: 'var(--mcpmm-text-2)', cursor: 'pointer', fontSize: '13px', lineHeight: '1' },
       findingRow: { display: 'flex', flexDirection: 'column', gap: '3px', padding: '9px 11px', borderRadius: '8px', border: '1px solid var(--mcpmm-border)' },
       findingTitle: { fontSize: '12px', fontWeight: '600' },
       findingFix: { fontSize: '12px', lineHeight: '17px', color: 'var(--mcpmm-text-2)' },
@@ -1066,15 +1140,30 @@ window.__ModuleLoader__.load({
       hubInner: { display: 'flex', flexDirection: 'column', gap: '14px', padding: '14px 22px 28px', maxWidth: '1360px', width: '100%' },
       tabBar: {
         display: 'flex', alignItems: 'center', gap: '2px', flex: '0 0 auto',
-        borderBottom: '1px solid var(--mcpmm-border)', padding: '0 22px',
+        // 底线不画在容器上：画在容器上会整条贯通，未激活的 tab 露出它，
+        // 看上去两个 tab 都"有下划线"。改成每个 tab 自带底线。
+        // 用 longhand 明确把四边都设为 0：只写 borderBottom:'none' 时，
+        // 简写展开顺序不稳，某些引擎仍会留下一条默认边框。
+        borderWidth: '0', borderStyle: 'none', borderColor: 'transparent',
+        padding: '0 22px',
       },
       tab: {
         appearance: 'none', border: '0', background: 'transparent', cursor: 'pointer',
-        padding: '9px 10px 8px', marginBottom: '-1px',
-        borderBottom: '2px solid transparent', borderRadius: '0',
+        padding: '9px 10px 8px',
+        // 未激活也给一条淡底线，整条 tab 栏才有"这是一排 tab"的轮廓；
+        // 激活项把它换成品牌色，于是"哪条是选中的"一眼可辨。
+        // 这里用 longhand 而不是 border-bottom 简写：简写与 borderBottomColor
+        // 混用时展开顺序不稳，某些引擎会把宽度/样式一起重置掉。
+        borderBottomWidth: '2px', borderBottomStyle: 'solid', borderBottomColor: 'var(--mcpmm-border)',
+        borderRadius: '0',
         fontSize: '13.5px', fontWeight: '500', color: 'var(--mcpmm-text-2)',
       },
-      tabActive: { color: 'var(--mcpmm-text)', fontWeight: '600', borderBottomColor: 'var(--mcpmm-brand)' },
+      // 激活态：品牌色下划线 + 正文色 + 更重的字重。
+      // 主题主色可能是黑色（和正文同色），所以字重与颜色也同步加重，不只靠一条线。
+      tabActive: {
+        color: 'var(--mcpmm-text)', fontWeight: '650',
+        borderBottomColor: 'var(--mcpmm-brand)',
+      },
     };
     /** 交互态（hover / focus / 动画）只能交给样式表：内联 style 无法表达伪类。 */
     const MCP_CSS = `
@@ -1097,14 +1186,32 @@ window.__ModuleLoader__.load({
 .mcpmm-tool-chip:hover{background:var(--mcpmm-bg-2)!important;border-color:var(--mcpmm-border-strong)!important}
 .mcpmm-root input::placeholder,.mcpmm-root textarea::placeholder{color:var(--mcpmm-text-2);opacity:.72}
 .mcpmm-root button[aria-pressed].mcpmm-chip:hover,.mcpmm-root button.mcpmm-chip:hover{border-color:var(--mcpmm-border-strong)!important}
-.mcpmm-stat[aria-pressed="false"]:hover{background:var(--mcpmm-bg-2)!important}
 .mcpmm-meta + .mcpmm-meta::before{content:'·';margin-right:7px;opacity:.55}
 .mcpmm-overlay{animation:mcpmm-fade .16s ease}
 .mcpmm-drawer{animation:mcpmm-pop .18s ease}
-.mcpmm-seg button{border:1px solid transparent!important;background:transparent!important;border-radius:8px!important;height:26px!important;padding:0 12px!important;color:var(--mcpmm-text-2)!important;box-shadow:none!important;font-weight:500!important}
-.mcpmm-seg button[aria-pressed="true"]{background:var(--mcpmm-bg-base)!important;color:var(--mcpmm-text)!important;border-color:var(--mcpmm-border)!important;font-weight:600!important}
-.mcpmm-seg button:hover{background:transparent!important;color:var(--mcpmm-text)!important;border-color:var(--mcpmm-border)!important}
-.mcpmm-tab:hover{color:var(--mcpmm-text)!important;background:transparent!important}
+/* 编辑/导入/导出面板开在列表上方，给一个入场动效，点完能看出"确实开了" */
+.mcpmm-panel{animation:mcpmm-pop .18s ease}
+/* 右侧抽屉：从右边滑入，和居中弹窗的 pop 区分开 */
+.mcpmm-side{animation:mcpmm-slide .18s ease}
+@keyframes mcpmm-slide{from{transform:translateX(28px);opacity:.55}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion: reduce){.mcpmm-side{animation:none}}
+/* 筛选：一组 = 小标题 + 轨道 + 药丸。选中只能有一套长相：染色 + 深边框 + 勾 + 加粗，别的都不是选中。 */
+.mcpmm-filters{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.mcpmm-fgroup{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.mcpmm-flabel{font-size:12px;font-weight:550;color:var(--mcpmm-text-2);white-space:nowrap;letter-spacing:.01em}
+.mcpmm-track{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:10px;background:var(--mcpmm-bg-1);min-width:0;flex-wrap:wrap}
+.mcpmm-pill{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--mcpmm-text-2);font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap;line-height:1}
+.mcpmm-pill:hover:not([aria-pressed="true"]):not(:disabled){background:var(--mcpmm-bg-2);color:var(--mcpmm-text)}
+.mcpmm-pill[aria-pressed="true"]{background:color-mix(in srgb,var(--mcpmm-text) 9%,transparent);border-color:color-mix(in srgb,var(--mcpmm-text) 42%,transparent);color:var(--mcpmm-text);font-weight:650}
+.mcpmm-pill:disabled{opacity:.4;cursor:default}
+.mcpmm-pill-n{font-variant-numeric:tabular-nums;font-weight:600;opacity:.85}
+.mcpmm-pill-ck{display:none;width:12px;height:12px;flex:0 0 auto}
+.mcpmm-pill[aria-pressed="true"] .mcpmm-pill-ck{display:inline-block}
+.mcpmm-pill[aria-pressed="true"] .mcpmm-pill-dot{display:none}
+/* 鼠标点完留下的黑色焦点框会被误读成"选中"，只有键盘导航才画框。 */
+.mcpmm-root button:focus:not(:focus-visible){outline:none!important}
+.mcpmm-root .mcpmm-pill:focus-visible{outline:2px solid var(--mcpmm-brand);outline-offset:1px}
+.mcpmm-tab:hover{color:var(--mcpmm-text)!important}
 .mcpmm-tab:focus-visible{outline:2px solid var(--mcpmm-brand);outline-offset:-2px}
 .mcpmm-row .mcpmm-hover-actions{opacity:0;transition:opacity .14s ease}
 .mcpmm-row:hover .mcpmm-hover-actions,.mcpmm-row:focus-within .mcpmm-hover-actions{opacity:1}
@@ -1321,12 +1428,13 @@ window.__ModuleLoader__.load({
       };
     }
 
-    // ── 视图模式 / 应用归类（v0.4）──────────────────────────────────────────
+    // ── 视图模式 / 服务商归类（v0.4）────────────────────────────────────────
 
+    /** 视图模式：apps=按域名分组（域名取自连接地址），tags=按标签分组，flat=平铺。 */
     function readStoredView() {
       try {
         const value = globalThis.localStorage?.getItem?.(VIEW_STORAGE_KEY);
-        return value === 'flat' ? 'flat' : 'apps';
+        return value === 'flat' || value === 'tags' ? value : 'apps';
       } catch {
         return 'apps';
       }
@@ -1334,7 +1442,7 @@ window.__ModuleLoader__.load({
 
     function storeView(mode) {
       try {
-        globalThis.localStorage?.setItem?.(VIEW_STORAGE_KEY, mode === 'flat' ? 'flat' : 'apps');
+        globalThis.localStorage?.setItem?.(VIEW_STORAGE_KEY, mode === 'flat' || mode === 'tags' ? mode : 'apps');
       } catch {
         /* localStorage 不可用时只丢失记忆，不影响功能 */
       }
@@ -1363,6 +1471,7 @@ window.__ModuleLoader__.load({
           name: app.name,
           ...(app.icon ? { icon: app.icon } : {}),
           ...(app.vendor ? { vendor: app.vendor } : {}),
+          ...(app.domain ? { domain: app.domain } : {}),
           source: app.source,
           singleton: true,
           serverIds: [],
@@ -1402,7 +1511,7 @@ window.__ModuleLoader__.load({
 
     // ── 基础组件 ────────────────────────────────────────────────────────────
 
-    function Badge({ t, status }) {
+    function Badge({ t, status, label }) {
       const color = STATUS_COLORS[status] ?? STATUS_COLORS.disabled;
       return h('span', {
         style: {
@@ -1413,7 +1522,7 @@ window.__ModuleLoader__.load({
         },
       },
       h('span', { style: { ...styles.dot, background: color } }),
-      h('span', null, t(`status.${status}`)));
+      h('span', null, label ?? t(`status.${status}`)));
     }
 
     function Tag({ children, title }) {
@@ -1445,6 +1554,31 @@ window.__ModuleLoader__.load({
           boxShadow: '0 1px 2px rgba(0,0,0,.28)',
         },
       }));
+    }
+
+    /**
+     * 筛选药丸：一个组件管住「选中长什么样」，避免每处各写一套。
+     * 选中 = 染色底 + 深边框 + 勾 + 加粗；未选中 = 透明无边框。
+     */
+    function FilterPill({ label, count, dotColor, pressed, disabled, title, onClick }) {
+      const hasCount = Number.isFinite(Number(count));
+      return h('button', {
+        type: 'button',
+        className: 'mcpmm-pill',
+        'aria-pressed': pressed === true,
+        disabled: disabled === true,
+        title: title ?? label,
+        onClick,
+      },
+      dotColor
+        ? h('span', { className: 'mcpmm-pill-dot', 'aria-hidden': 'true', style: { width: '7px', height: '7px', borderRadius: '50%', background: dotColor, flex: '0 0 auto' } })
+        : null,
+      h('svg', {
+        className: 'mcpmm-pill-ck', viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': 'true',
+        stroke: 'currentColor', strokeWidth: 3, strokeLinecap: 'round', strokeLinejoin: 'round',
+      }, h('path', { d: 'm5 13 4 4L19 7' })),
+      h('span', null, label),
+      hasCount ? h('span', { className: 'mcpmm-pill-n' }, String(Number(count))) : null);
     }
 
     function Field({ label, hint, children }) {
@@ -1937,6 +2071,16 @@ window.__ModuleLoader__.load({
       const [appName, setAppName] = React.useState(typeof manualApp === 'string' ? manualApp : '');
       const [busy, setBusy] = React.useState(false);
       const [error, setError] = React.useState('');
+      const drawerRef = React.useRef(null);
+
+      // 抽屉开在视口内，不再需要把面板滚进视野；只把焦点放到第一个可编辑控件上。
+      React.useEffect(() => {
+        const node = drawerRef.current;
+        if (node === null) return;
+        if (typeof node.focus === 'function') node.focus({ preventScroll: true });
+        const first = node.querySelector('input, textarea');
+        if (first !== null && typeof first.focus === 'function') first.focus({ preventScroll: true });
+      }, []);
 
       const serverKey = server?.id ?? server?.serverName;
 
@@ -2049,11 +2193,48 @@ window.__ModuleLoader__.load({
         : t('form.noExistingSecrets');
       const urlMasked = mode === 'edit' && config?.urlMasked === true;
 
-      return h('div', { className: 'mcpmm-card mcpmm-panel', style: styles.panel },
-        h('h4', { style: styles.panelTitle }, mode === 'add'
-          ? t('form.addTitle')
-          : format(t, 'form.editTitle', { name: server?.serverName ?? '' })),
-        h('div', { style: styles.fieldRow },
+      const title = mode === 'add'
+        ? t('form.addTitle')
+        : format(t, 'form.editTitle', { name: server?.serverName ?? '' });
+      const contextParts = [];
+      if (mode === 'edit') {
+        const origin = String(server?.origin ?? '');
+        if (['profile', 'managed', 'market'].includes(origin)) contextParts.push(t(`origin.${origin}`));
+        if (server?.transport) contextParts.push(String(server.transport));
+        contextParts.push(format(t, 'toolCount', { count: server?.toolCount ?? 0 }));
+      }
+
+      return h('div', {
+        className: 'mcpmm-overlay', style: styles.overlaySide, role: 'presentation',
+        // 点遮罩关闭：抽屉外面随便点都不该把改了一半的内容留在屏上。
+        onClick: (event) => { if (event.target === event.currentTarget) onClose(); },
+      },
+      h('div', {
+        ref: drawerRef,
+        role: 'dialog',
+        'aria-modal': 'true',
+        'aria-label': title,
+        tabIndex: -1,
+        className: 'mcpmm-drawer mcpmm-side', style: styles.sideDrawer,
+        onKeyDown: (event) => {
+          if (event?.key === 'Escape') {
+            event.stopPropagation();
+            onClose();
+          }
+        },
+      },
+      h('div', { style: styles.sideHead },
+        h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px', minWidth: '0' } },
+          h('h4', { style: styles.panelTitle }, title),
+          contextParts.length > 0
+            ? h('p', { style: { ...styles.hint, margin: '0' } }, contextParts.join(' · '))
+            : null),
+        h('button', {
+          type: 'button', className: 'mcpmm-btn', style: styles.iconButton,
+          onClick: onClose, 'aria-label': t('drawer.close'), title: t('drawer.close'),
+        }, '✕')),
+      h('div', { style: styles.sideBody },
+        h('div', { style: { display: 'flex', flexDirection: 'column', gap: '11px' } },
           mode === 'add'
             ? h(Field, { label: t('form.serverName'), hint: t('form.serverNameHint') },
               h('input', { className: 'mcpmm-input', style: styles.input, value: form.serverName, 'aria-label': t('form.serverName'), onChange: update('serverName'), placeholder: 'my-server' }))
@@ -2116,10 +2297,10 @@ window.__ModuleLoader__.load({
             t('form.enabled'))
           : null,
         h(AdvancedFields, { t, form, update, open: advancedOpen, onToggle: () => setAdvancedOpen((value) => !value) }),
-        error ? h('p', { style: styles.error }, error) : null,
-        h('div', { style: { display: 'flex', gap: '8px', justifyContent: 'flex-end' } },
-          h('button', { type: 'button', className: 'mcpmm-btn', style: styles.button, onClick: onClose, disabled: busy }, t('cancel')),
-          h('button', { type: 'button', className: 'mcpmm-btn mcpmm-btn--primary', style: styles.primaryButton, onClick: submit, disabled: busy }, busy ? t('saving') : t('save'))));
+        error ? h('p', { style: styles.error }, error) : null),
+      h('div', { style: styles.sideFoot },
+        h('button', { type: 'button', className: 'mcpmm-btn', style: styles.button, onClick: onClose, disabled: busy }, t('cancel')),
+        h('button', { type: 'button', className: 'mcpmm-btn mcpmm-btn--primary', style: styles.primaryButton, onClick: submit, disabled: busy }, busy ? t('saving') : t('save')))));
     }
 
     // ── 导入面板 ────────────────────────────────────────────────────────────
@@ -2574,7 +2755,7 @@ window.__ModuleLoader__.load({
       const kind = String(tag).slice(0, index);
       const value = String(tag).slice(index + 1);
       if (kind === 'origin') return `${t('filter.origin')}·${t('origin.' + value)}`;
-      if (kind === 'category' || kind === 'vendor') return `${t('tagHint.' + kind)}·${value}`;
+      if (kind === 'category' || kind === 'vendor' || kind === 'domain') return `${t('tagHint.' + kind)}·${value}`;
       return value;
     }
 
@@ -2762,6 +2943,13 @@ window.__ModuleLoader__.load({
         }
       }
 
+      // 令牌新鲜度与续期状态都由 host 判定（与后台续期同源），这里只负责说清楚
+      const freshness = auth.freshness ?? { state: 'none' };
+      const refreshState = auth.refresh?.state ?? 'idle';
+      const autoRenewing = refreshState === 'refreshing';
+      const autoRenewFailed = refreshState === 'failed';
+      const expired = freshness.state === 'expired';
+
       const expiresText = (() => {
         if (auth.kind !== 'oauth' || !auth.expiresAt) return '';
         try {
@@ -2772,13 +2960,23 @@ window.__ModuleLoader__.load({
       })();
       const statusText = auth.configured === true
         ? auth.kind === 'oauth'
-          ? `${t('auth.configured')} · OAuth${expiresText !== '' ? ` · ${expiresText}` : ''} · ${auth.masked}`
+          ? `${t(expired ? 'auth.expiredShort' : 'auth.configured')} · OAuth${expiresText !== '' ? ` · ${expiresText}` : ''} · ${auth.masked}`
           : `${t('auth.configured')} · ${auth.kind === 'env' ? auth.name : `${auth.header}${auth.scheme ? ` / ${auth.scheme.trim()}` : ''}`} · ${auth.masked}`
         : t('auth.notConfigured');
+
+      let autoRenewHint = '';
+      if (auth.configured === true && auth.kind === 'oauth') {
+        if (autoRenewFailed) autoRenewHint = t('auth.renewFailed').replace('{error}', auth.refresh?.error ?? '');
+        else if (autoRenewing) autoRenewHint = expired ? t('auth.renewingExpired') : t('auth.renewing');
+        else if (expired) autoRenewHint = freshness.refreshable === true ? t('auth.renewingExpired') : t('auth.expiredNoRefresh');
+        else if (freshness.state === 'expiring') autoRenewHint = t('auth.expiringSoon');
+      }
 
       // 服务端在 401 里说 invalid_token：多半是 scope 不够或 token 被吊销，直接引导重新授权
       const lastProbeError = String(server?.lastProbe?.error ?? '');
       const credentialRejected = auth.configured === true && /\b401\b|invalid_token/i.test(lastProbeError);
+      // 探针 401 且根本没配凭据：说明这个服务需要授权，先把话说清楚
+      const credentialMissing = auth.configured !== true && /\b401\b|unauthorized|invalid_token/i.test(lastProbeError);
 
       // 授权服务器签发的 scope 与资源端要求不一致时，把两边都摆出来——
       // 这种 401 重签一百次也没用，得让服务端放行或手工换 token。
@@ -2810,7 +3008,7 @@ window.__ModuleLoader__.load({
               }, busy ? t('auth.oauthStarting') : auth.configured === true ? t('auth.oauthRestart') : t('auth.oauthStart')),
               h('span', { style: styles.oauthHintText },
                 auth.configured === true
-                  ? (scopeMismatch ? t('auth.oauthHintBlocked') : t('auth.oauthHintConfigured'))
+                  ? (scopeMismatch ? t('auth.oauthHintBlocked') : credentialRejected ? t('auth.oauthHintRejected') : t('auth.oauthHintConfigured'))
                   : t('auth.oauthHint'))),
           flowError !== ''
             ? h('span', { style: styles.error }, `${t('auth.oauthFailed')}：${flowError}`)
@@ -2886,15 +3084,63 @@ window.__ModuleLoader__.load({
             h('span', { className: 'mcpmm-spinner' }),
             t('auth.syncing'))
           : null,
+        autoRenewing
+          ? h('span', { style: styles.syncRow },
+            h('span', { className: 'mcpmm-spinner' }),
+            autoRenewHint)
+          : autoRenewHint !== ''
+            ? h('span', { style: autoRenewFailed || expired ? styles.warn : styles.hint }, autoRenewHint)
+            : null,
         scopeMismatch
           ? h('span', { style: styles.warn }, scopeMismatchText)
           : credentialRejected
             ? h('span', { style: styles.warn }, t('auth.rejected'))
-            : null,
+            : credentialMissing
+              ? h('span', { style: styles.warn }, t('auth.rejectedMissing'))
+              : null,
         oauthBlock,
         manualBlock,
         error !== '' ? h('span', { style: styles.error }, error) : null,
         message !== '' ? h('span', { style: styles.ok }, message) : null);
+    }
+
+    /**
+     * 「按标签」视图的分组卡片。
+     *
+     * 与 AppGroupCard 的区别：标签是用户自己在服务详情里打的，不是一个可重命名的分组对象，
+     * 所以没有「重命名 / 恢复自动识别」；标题就是标签本身。
+     *
+     */
+    function TagGroupCard({ t, group, servers, collapsed, onToggle, renderServer }) {
+      const name = group?.name ?? '';
+      const total = Number.isFinite(Number(group?.total)) ? Number(group.total) : servers.length;
+      const connected = Number.isFinite(Number(group?.connected)) ? Number(group.connected) : 0;
+      const failed = Number.isFinite(Number(group?.failed)) ? Number(group.failed) : 0;
+      const disabled = Number.isFinite(Number(group?.disabled)) ? Number(group.disabled) : 0;
+      const toolCount = Number.isFinite(Number(group?.toolCount)) ? Number(group.toolCount) : 0;
+      const untagged = group?.id === 'tag:__untagged__';
+
+      return h('div', { className: 'mcpmm-card mcpmm-group-card', style: styles.groupCard, role: 'group', 'aria-label': name },
+        h('div', { className: 'mcpmm-group-header', style: styles.groupHeader },
+          h('button', {
+            type: 'button',
+            style: styles.groupToggle,
+            'aria-expanded': collapsed !== true,
+            onClick: onToggle,
+          },
+          h('span', { style: styles.groupIcon, 'aria-hidden': 'true' }, untagged ? '📥' : (group?.icon ?? '🏷️')),
+          h('span', { style: styles.groupText },
+            h('span', { style: styles.groupNameRow },
+              h('span', { style: styles.groupName }, untagged ? t('tags.untagged') : name)),
+            h('span', { style: styles.groupMetaRow },
+              h('span', { className: 'mcpmm-meta', style: styles.groupMeta }, format(t, 'apps.services', { count: total })),
+              h('span', { className: 'mcpmm-meta', style: styles.groupMeta }, format(t, 'apps.healthSummary', { connected, failed, disabled })),
+              h('span', { className: 'mcpmm-meta', style: styles.groupMeta }, format(t, 'toolCount', { count: toolCount })))),
+          h('span', { style: styles.chevron, 'aria-hidden': 'true' }, collapsed === true ? '▸' : '▾'))),
+        collapsed === true
+          ? null
+          : h('div', { style: styles.groupBody },
+            servers.map((server) => renderServer(server))));
     }
 
     function AppGroupCard({
@@ -2904,6 +3150,8 @@ window.__ModuleLoader__.load({
       const [draft, setDraft] = React.useState('');
       const name = app?.name ?? '';
       const source = app?.source;
+      // 标题就是分组名：按域名分组时是域名，手动改名后是用户起的名字。
+      const domain = app?.domain ?? '';
       const total = Number.isFinite(Number(app?.total)) ? Number(app.total) : servers.length;
       const connected = Number.isFinite(Number(app?.connected)) ? Number(app.connected) : 0;
       const failed = Number.isFinite(Number(app?.failed)) ? Number(app.failed) : 0;
@@ -2934,6 +3182,9 @@ window.__ModuleLoader__.load({
               h('span', { style: styles.groupName }, name),
               source === 'manual' ? h(Tag, null, t('apps.manual')) : null),
             h('span', { style: styles.groupMetaRow },
+              // 副标题：厂商 · 域名。按域名分组时标题本身就是域名，不重复显示
+              app?.vendor ? h('span', { className: 'mcpmm-meta', style: styles.groupMeta }, String(app.vendor)) : null,
+              domain !== '' && domain !== name ? h('span', { className: 'mcpmm-meta', style: styles.groupMeta }, domain) : null,
               h('span', { className: 'mcpmm-meta', style: styles.groupMeta }, format(t, 'apps.services', { count: total })),
               h('span', { className: 'mcpmm-meta', style: styles.groupMeta }, format(t, 'apps.healthSummary', { connected, failed, disabled })),
               h('span', { className: 'mcpmm-meta', style: styles.groupMeta }, format(t, 'toolCount', { count: toolCount })))),
@@ -2978,10 +3229,12 @@ window.__ModuleLoader__.load({
       const [noteEditing, setNoteEditing] = React.useState(false);
       const [noteDraft, setNoteDraft] = React.useState('');
       const toolNames = toolNamesOf(server);
+      // 探测失败时「0 个工具」是假信息：一次都没探通，不知道有几个
+      const lastProbeFailed = probeResult?.ok === false;
       const tags = Array.isArray(prefs?.tags) ? prefs.tags : [];
       // 自动标签里只挑「有信息量」的两类展示成 chip；origin/transport/status 已经单独渲染。
       const metaTags = (Array.isArray(server.tags) ? server.tags : [])
-        .filter((tag) => typeof tag === 'string' && (tag.startsWith('category:') || tag.startsWith('vendor:')))
+        .filter((tag) => typeof tag === 'string' && (tag.startsWith('category:') || tag.startsWith('vendor:') || tag.startsWith('domain:')))
         .map((tag) => {
           const index = tag.indexOf(':');
           return { key: tag, kind: tag.slice(0, index), value: tag.slice(index + 1) };
@@ -3032,7 +3285,14 @@ window.__ModuleLoader__.load({
                 ? h('span', { style: styles.endpoint, title: server.endpoint }, server.endpoint)
                 : null,
               h('span', { style: styles.rowMetaChip, title: server.transport }, server.transport),
-              h('span', { style: styles.rowMetaText }, format(t, 'toolCount', { count: server.toolCount ?? 0 })),
+              h('span', { style: styles.rowMetaText },
+                lastProbeFailed ? t('toolCountUnknown') : format(t, 'toolCount', { count: server.toolCount ?? 0 })),
+              server.toolsRegistered === false && Number(server.toolCount) > 0
+                ? h('span', {
+                  style: styles.rowMetaChip,
+                  title: format(t, 'toolsNotRegisteredHint', { count: server.toolCount }),
+                }, t('toolsNotRegistered'))
+                : null,
               Number(server.schemaTokens) > 0
                 ? h('span', { style: styles.rowMetaChip, title: t('tokens.note') }, format(t, 'tokens.chip', { total: formatTokenAmount(server.schemaTokens) }))
                 : null,
@@ -3057,7 +3317,12 @@ window.__ModuleLoader__.load({
                   ? format(t, 'probeOk', { latency: probeResult.latencyMs ?? 0, count: probeResult.toolCount ?? 0 }) + (remote ? ` · ${remote}` : '')
                   : format(t, 'probeFailed', { message: probeResult.error ?? '' }))
               : null),
-          h('div', { style: styles.rowStatusCell, role: 'cell' }, h(Badge, { t, status: server.status })),
+          h('div', { style: styles.rowStatusCell, role: 'cell' }, h(Badge, {
+            t,
+            status: server.status,
+            // 探测没通就别写「无工具」：不知道有几个工具，不等于没有
+            label: server.status === 'no-tools' && lastProbeFailed ? t('status.probeFailed') : undefined,
+          })),
           h('div', { style: styles.rowActionCluster, role: 'cell' },
             h('div', { style: styles.actions, className: 'mcpmm-hover-actions' },
               h('button', { type: 'button', className: 'mcpmm-btn', style: styles.rowButton, onClick: onProbe, disabled: busy }, busy ? t('probing') : t('probe')),
@@ -3171,6 +3436,8 @@ window.__ModuleLoader__.load({
       const [originFilter, setOriginFilter] = React.useState('');
       const [tagFilter, setTagFilter] = React.useState([]);
       const [collapsedApps, setCollapsedApps] = React.useState({});
+      // 标签分面计数（host 算）。null = 还没拉到，显示时退回 summary.tags。
+      const [tagFacets, setTagFacets] = React.useState(null);
       const [appBusy, setAppBusy] = React.useState('');
       const mounted = React.useRef(true);
       const autoProbeRan = React.useRef(false);
@@ -3187,6 +3454,9 @@ window.__ModuleLoader__.load({
             phase: 'ready',
             servers: Array.isArray(payload?.servers) ? payload.servers : [],
             summary: payload?.summary ?? null,
+            // 「按标签」视图的分组由 host 算好；不接住的话切到该视图会空。
+            tagGroups: Array.isArray(payload?.tagGroups) ? payload.tagGroups : [],
+            // 未分组服务的建议标签（按厂商推导），供「一键打标」用。
             prefs: prefs !== null && typeof prefs === 'object' ? prefs : {},
             storePath: payload?.storePath,
             prefsPath: payload?.prefsPath,
@@ -3313,7 +3583,7 @@ window.__ModuleLoader__.load({
       };
 
       const changeView = (mode) => {
-        const next = mode === 'flat' ? 'flat' : 'apps';
+        const next = mode === 'flat' || mode === 'tags' ? mode : 'apps';
         setViewMode(next);
         storeView(next);
       };
@@ -3350,6 +3620,28 @@ window.__ModuleLoader__.load({
       const multiApps = apps.filter((app) => (Number.isFinite(Number(app.total)) ? Number(app.total) : 0) >= 2);
       // 应用被重命名/恢复后 id 会变：旧筛选值自动失效，避免视图突然空白。
       const activeAppFilter = appFilter !== '' && apps.some((app) => app.id === appFilter) ? appFilter : '';
+
+      // 分面计数：筛选条件或底层数据变了就重算。
+      // 用 activeAppFilter 而不是 appFilter——旧的应用 id 在界面上已被忽略，
+      // 分面也必须跟着忽略，否则条上会整排消失。
+      // 依赖 state.servers 是故意的：服务/标签增删后计数要跟着变，本地小请求代价可忽略。
+      React.useEffect(() => {
+        let cancelled = false;
+        api.action('tagFacets', {
+          selected: tagFilter,
+          status: statusFilter,
+          origin: originFilter,
+          app: activeAppFilter,
+        })
+          .then((result) => {
+            if (cancelled || !mounted.current) return;
+            setTagFacets(Array.isArray(result?.facets) ? result.facets : []);
+          })
+          .catch(() => {
+            // 计数是辅助信息，失败时保留上一次的值，不打断主界面。
+          });
+        return () => { cancelled = true; };
+      }, [tagFilter, statusFilter, originFilter, activeAppFilter, refreshToken, state.servers]);
       const filtered = sorted.filter((server) => {
         if (statusFilter !== '' && server.status !== statusFilter) return false;
         if (originFilter !== '' && server.origin !== originFilter) return false;
@@ -3387,11 +3679,25 @@ window.__ModuleLoader__.load({
         app: apps.find((app) => app.id === id) ?? appOfServer(visibleByApp.get(id)[0]),
         servers: visibleByApp.get(id) ?? [],
       }));
-      const cardGroups = visibleGroups.filter((group) => group.servers.length >= 2);
+      // 「按域名」视图：有 URL 的服务按可注册域名归组，域名不同的各成一张卡，
+      // 哪怕只有 1 个服务也独立成卡；本地服务（app.source === 'self'）归到「独立服务」区。
+      const cardGroups = visibleGroups.filter((group) => group.app?.source !== 'self');
       const singletonRows = visibleGroups
-        .filter((group) => group.servers.length === 1)
+        .filter((group) => group.app?.source === 'self')
         .map((group) => ({ server: group.servers[0], app: group.app }));
       singletonRows.sort((left, right) => compareServers(left.server, right.server, pinnedOf));
+
+      // 「按标签」视图的分组：host 已按标签算好（state.tagGroups），这里只按当前筛选裁剪。
+      // 标签是多维度的：一个服务打了两个标签会出现在两组里；没打标签的进「未分组」。
+      const filteredById = new Map(filtered.map((server) => [server.id, server]));
+      const tagGroups = (Array.isArray(state?.tagGroups) ? state.tagGroups : [])
+        .map((group) => ({
+          group,
+          servers: (Array.isArray(group?.serverIds) ? group.serverIds : [])
+            .map((id) => filteredById.get(id))
+            .filter((server) => server !== undefined),
+        }))
+        .filter((entry) => entry.servers.length > 0);
 
       const startEdit = (server) => setEditing({
         mode: 'edit',
@@ -3426,14 +3732,46 @@ window.__ModuleLoader__.load({
 
       const summary = state.summary;
       const statusCounts = Object.fromEntries(STATUS_KEYS.map((key) => [key, servers.filter((server) => server.status === key).length]));
+      // 空列表时必须说清「为什么空」：把生效中的筛选逐条列出来，并给一键清除。
+      const activeFilters = [
+        statusFilter !== '' ? { key: 'status', text: format(t, 'filter.chipStatus', { value: t(`status.${statusFilter}`) }) } : null,
+        originFilter !== '' ? { key: 'origin', text: format(t, 'filter.chipOrigin', { value: t(`origin.${originFilter}`) }) } : null,
+        ...tagFilter.map((tag) => ({ key: `tag:${tag}`, text: format(t, 'filter.chipTag', { value: tag }) })),
+        activeAppFilter !== ''
+          ? { key: 'app', text: format(t, 'filter.chipApp', { value: String(apps.find((app) => app.id === activeAppFilter)?.name ?? activeAppFilter) }) }
+          : null,
+        query.trim() !== '' ? { key: 'query', text: format(t, 'filter.chipQuery', { value: query.trim() }) } : null,
+      ].filter(Boolean);
+      const clearFilters = () => {
+        setStatusFilter('');
+        setOriginFilter('');
+        setTagFilter([]);
+        setAppFilter('');
+        setQuery('');
+      };
       const rateText = probeRateText(t, prefsServers);
-      // 筛选用标签：去掉已经有独立控件的 origin/transport/status，保留目录分类/厂商与用户自定义。
-      const tagOptions = (Array.isArray(summary?.tags) ? summary.tags : []).filter((item) => {
+      // 标签分面计数：每个标签显示「在当前其它筛选条件下，再加它还剩几个」。
+      // 用全局个数的话，交叉筛选（与）看起来就像不支持——数字不随其它标签变，
+      // 用户看不出「选了内网之后研发还剩几个」。
+      // 计数由 host 算（lib/inventory.js#facetTagCounts），客户端只负责显示。
+      // 首次分面还没回来时退回 summary.tags（全局个数），不留空白。
+      const facetSource = Array.isArray(tagFacets)
+        ? tagFacets
+        : (Array.isArray(summary?.tags) ? summary.tags : []);
+      const tagOptions = facetSource.filter((item) => {
         const tag = item?.tag;
         if (typeof tag !== 'string') return false;
         if (tag === 'runtime-only' || tag === 'duplicate') return false;
-        return !/^(origin|transport|status):/.test(tag);
+        // category: / vendor: 是目录带来的元信息（服务行上已经当 chip 展示），
+        // 不作为筛选项：否则筛完切到「按标签」视图，服务不在任何组里，看起来像丢了。
+        return !/^(origin|transport|status|category|vendor):/.test(tag);
       });
+      // 已选中的标签必须一直留在条上：分面只统计「基线筛选后仍存在的标签」，
+      // 一旦某个标签被状态/来源筛选清空，它会从条上消失，用户就再也取消不掉它了。
+      const shownTags = new Set(tagOptions.map((item) => item?.tag));
+      for (const tag of tagFilter) {
+        if (!shownTags.has(tag)) tagOptions.push({ tag, count: 0 });
+      }
 
       const header = h('div', { style: styles.pageHeader },
         h('span', { style: styles.brandMark, 'aria-hidden': 'true' },
@@ -3497,21 +3835,31 @@ window.__ModuleLoader__.load({
             Object.entries(state.provisionFailures).map(([name, message]) => h('p', { key: name, style: styles.hint }, `- ${name}: ${message}`)))
           : null,
 
-        h('div', { style: styles.statStrip },
-          STATUS_KEYS.map((key) => {
-            const active = statusFilter === key;
-            return h('button', {
-              key,
-              type: 'button',
-              'aria-pressed': active,
-              className: 'mcpmm-stat',
-              style: active ? { ...styles.statItem, ...styles.statItemActive } : styles.statItem,
-              onClick: () => setStatusFilter(active ? '' : key),
-            },
-            h('span', { style: { ...styles.dot, background: STATUS_COLORS[key] ?? 'var(--mcpmm-idle)' } }),
-            h('span', { style: styles.statCount }, String(statusCounts[key] ?? 0)),
-            h('span', { style: styles.statLabel }, t(`status.${key}`)));
-          }),
+        h('div', { className: 'mcpmm-filters' },
+          h('div', { className: 'mcpmm-fgroup' },
+            h('span', { className: 'mcpmm-flabel' }, t('filter.status')),
+            h('div', { className: 'mcpmm-track', role: 'group', 'aria-label': t('filter.status') },
+              h(FilterPill, {
+                label: t('filter.all'),
+                count: servers.length,
+                pressed: statusFilter === '',
+                onClick: () => setStatusFilter(''),
+              }),
+              STATUS_KEYS.map((key) => {
+                const count = statusCounts[key] ?? 0;
+                const active = statusFilter === key;
+                return h(FilterPill, {
+                  key,
+                  label: t(`status.${key}`),
+                  count,
+                  dotColor: STATUS_COLORS[key] ?? 'var(--mcpmm-idle)',
+                  pressed: active,
+                  // 计数为 0 的状态点了必然是空列表，直接不给点；已经选中的除外（刷新后可能变 0）。
+                  disabled: count === 0 && !active,
+                  title: count === 0 && !active ? format(t, 'filter.noMatch', { label: t(`status.${key}`) }) : t(`status.${key}`),
+                  onClick: () => setStatusFilter(active ? '' : key),
+                });
+              }))),
           h('span', { style: styles.statSpacer }),
           h('button', {
             type: 'button',
@@ -3551,29 +3899,40 @@ window.__ModuleLoader__.load({
               'aria-label': t('searchPlaceholder'),
               onChange: (event) => setQuery(event.target.value),
             })),
-          h('div', { style: styles.segmented, className: 'mcpmm-seg', role: 'group', 'aria-label': t('filter.origin') },
-            [['', t('filter.all'), summary?.total],
-              ['profile', t('origin.profile'), summary?.byOrigin?.profile],
-              ['managed', t('origin.managed'), summary?.byOrigin?.managed],
-              ['market', t('origin.market'), summary?.byOrigin?.market]]
-              .map(([value, label, count]) => h('button', {
-                key: value === '' ? 'all' : value,
-                type: 'button',
-                'aria-pressed': originFilter === value,
-                onClick: () => setOriginFilter(value),
-              }, `${label}${Number.isFinite(Number(count)) && value !== '' ? ` ${Number(count)}` : ''}`))),
+          h('div', { className: 'mcpmm-fgroup' },
+            h('span', { className: 'mcpmm-flabel' }, t('filter.origin')),
+            h('div', { className: 'mcpmm-track', role: 'group', 'aria-label': t('filter.origin') },
+              [['', t('filter.all'), summary?.total],
+                ['profile', t('origin.profile'), summary?.byOrigin?.profile],
+                ['managed', t('origin.managed'), summary?.byOrigin?.managed],
+                ['market', t('origin.market'), summary?.byOrigin?.market]]
+                .map(([value, label, count]) => h(FilterPill, {
+                  key: value === '' ? 'all' : value,
+                  label,
+                  count: Number(count),
+                  pressed: originFilter === value,
+                  disabled: value !== '' && Number(count) === 0 && originFilter !== value,
+                  onClick: () => setOriginFilter(value),
+                })))),
           h('span', { style: styles.statSpacer }),
-          h('div', { style: styles.segmented, className: 'mcpmm-seg', role: 'group', 'aria-label': t('view.label') },
-            h('button', {
-              type: 'button',
-              'aria-pressed': viewMode === 'apps',
-              onClick: () => changeView('apps'),
-            }, t('view.apps')),
-            h('button', {
-              type: 'button',
-              'aria-pressed': viewMode === 'flat',
-              onClick: () => changeView('flat'),
-            }, t('view.flat'))),
+          h('div', { className: 'mcpmm-fgroup' },
+            h('span', { className: 'mcpmm-flabel' }, t('view.label')),
+            h('div', { className: 'mcpmm-track', role: 'group', 'aria-label': t('view.label') },
+              h(FilterPill, {
+                label: t('view.apps'),
+                pressed: viewMode === 'apps',
+                onClick: () => changeView('apps'),
+              }),
+              h(FilterPill, {
+                label: t('view.tags'),
+                pressed: viewMode === 'tags',
+                onClick: () => changeView('tags'),
+              }),
+              h(FilterPill, {
+                label: t('view.flat'),
+                pressed: viewMode === 'flat',
+                onClick: () => changeView('flat'),
+              }))),
           h('button', { type: 'button', className: 'mcpmm-btn mcpmm-btn--primary', style: styles.primaryButton, onClick: () => setEditing({ mode: 'add' }) }, t('add')),
           h('button', { type: 'button', className: 'mcpmm-btn', style: styles.button, onClick: () => setImporting(true) }, t('import')),
           h('button', { type: 'button', className: 'mcpmm-btn', style: styles.button, onClick: () => setExporting(true) }, t('export'))),
@@ -3585,14 +3944,24 @@ window.__ModuleLoader__.load({
                 h('span', { style: styles.filterLabel }, t('filter.tags')),
                 tagOptions.map((item) => {
                   const active = tagFilter.includes(item.tag);
+                  // 计数 0 = 在当前其它筛选下再加这个标签就是空集，点它只会得到空列表。
+                  const empty = !active && item.count === 0;
                   return h('button', {
                     key: item.tag,
                     type: 'button',
                     'aria-pressed': active,
+                    disabled: empty,
                     className: 'mcpmm-chip',
-                    style: active ? { ...styles.chip, ...styles.chipActive } : styles.chip,
-                    title: item.tag,
-                    onClick: () => setTagFilter((previous) => (active ? previous.filter((tag) => tag !== item.tag) : [...previous, item.tag])),
+                    style: empty
+                      ? { ...styles.chip, opacity: 0.45 }
+                      : (active ? { ...styles.chip, ...styles.chipActive } : styles.chip),
+                    title: empty
+                      ? format(t, 'filter.tagEmpty', { value: item.tag })
+                      : format(t, 'filter.tagHint', { value: item.tag, count: item.count }),
+                    onClick: () => {
+                      if (empty) return;
+                      setTagFilter((previous) => (active ? previous.filter((tag) => tag !== item.tag) : [...previous, item.tag]));
+                    },
                   }, `${tagLabel(t, item.tag)} ${item.count}`);
                 }),
                 tagFilter.length > 0
@@ -3671,7 +4040,15 @@ window.__ModuleLoader__.load({
               h('path', { d: 'M9 7V3M15 7V3' }),
               h('path', { d: 'M6 7h12v4a6 6 0 0 1-12 0V7Z' }),
               h('path', { d: 'M12 17v4' }))),
-            h('p', { style: styles.emptyText }, viewMode === 'apps' ? t('apps.empty') : t('empty')))
+            h('p', { style: styles.emptyText },
+              filtered.length === 0 && activeFilters.length > 0
+                ? t('emptyFiltered')
+                : (viewMode === 'flat' ? t('empty') : t('apps.empty'))),
+            activeFilters.length > 0
+              ? h('div', { style: styles.emptyFilters },
+                activeFilters.map((item) => h('span', { key: item.key, style: styles.emptyChip }, item.text)),
+                h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: clearFilters }, t('filter.clearAll')))
+              : null)
           : viewMode === 'flat'
             ? h('div', { style: styles.listCard },
               h('div', { style: styles.listHead },
@@ -3680,7 +4057,18 @@ window.__ModuleLoader__.load({
                 h('span', { style: { ...styles.listHeadCell, textAlign: 'right' } }, t('listHead.actions'))),
               h('div', { style: styles.table, role: 'table', 'aria-label': t('title') },
                 filtered.map((server) => renderServer(server))))
-            : h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
+            : viewMode === 'tags'
+              ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
+                tagGroups.map((entry) => h(TagGroupCard, {
+                  key: entry.group.id,
+                  t,
+                  group: entry.group,
+                  servers: entry.servers,
+                  collapsed: collapsedApps[entry.group.id] === true,
+                  onToggle: () => setCollapsedApps((previous) => ({ ...previous, [entry.group.id]: !previous[entry.group.id] })),
+                  renderServer: (server) => renderServer(server),
+                })))
+              : h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
               cardGroups.map((group) => h(AppGroupCard, {
                 key: group.app.id,
                 t,

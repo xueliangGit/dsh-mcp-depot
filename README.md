@@ -58,7 +58,8 @@ DSH 里的 MCP 服务有三个来路，通常散落在三个互不相识的地�
 ### 清单（统一视图）
 
 - 三种来源同表显示，行内徽章区分；顶部可按 **来源** / **状态** / **标签** 过滤，支持多标签 AND 与关键词搜索
-- 应用归类（同名前缀自动成组，可重命名）、平铺视图、收藏置顶
+- 三种视图：**按域名**（按连接地址的可注册域名自动归组，插件不内置任何产品表）、**按标签**（多维度列组：用户标签 + 由域名自动派生的标签）、**平铺**
+- 标签筛选是交叉的（与），且每个标签旁的数字是**分面计数**：显示「在当前其它筛选下再加它还剩几个」，选中过的显示自身总数保持稳定
 - 启停 / 编辑 / 删除、握手探针（真实 `initialize` + `tools/list`，含延迟、协议版本、工具数、stderr、错误码与 20 次历史）
 - 工具中心与在线试用（走 `ctx.tools.execute` 的 guard，先 `dryRun` 校验参数）
 - Token 账本（每个服务的工具 schema 占多少上下文）、接入片段（DSH patch / Cursor / VS Code / Claude Code / Codex）
@@ -91,12 +92,16 @@ DSH 里的 MCP 服务有三个来路，通常散落在三个互不相识的地�
 5. 打开系统浏览器；同意后回调页会**自动跳回 DSH**（1 秒）并尝试关掉标签页，同时把 DSH 应用窗口拉到前台——正常情况下不用手动切回来；
 6. 用授权码换 token（带 `resource`，RFC 8707），存进凭据库并立刻注入、重启连接。
 
-- 列表里显示「已配置 · OAuth · 有效期至 … · ••••abcd」，不会出现明文
-- token 快到期（剩余不足 90 秒）时，应用前会自动用 refresh_token 续期一次；续期失败只告警、不阻塞
+- 列表里显示「有效期至 … · ••••abcd」，不会出现明文
+- **自动续期**：凭据进入到期前 5 分钟的窗口就会用 `refresh_token` 换新，换完立刻重新注入连接；
+  三条路都会触发——应用开着时的 60 秒定时检查、打开 MCP 中心（面板轮询时就地续）、调用工具前兜底
+- 续期状态在授权区可见：`正在自动续期…` / `自动续期失败：<原因>` / `已过期（没有 refresh_token）`；
+  失败只告警、不阻塞调用，`refresh_token` 被吊销时按 5 分钟退避重试，避免反复打 token 端点
+- 定时续期可以用 `autoRefresh: false` 关掉（面板与调用工具前的兜底也会一起停）
 - 授权服务器不支持动态注册（没有 `registration_endpoint`）时，面板会提示改用「手动填写」
 - 不想自动弹浏览器可在插件配置里写 `openBrowser: false`，UI 里仍有「重新打开授权页」链接
 - 不想让插件唤起 DSH 窗口可写 `focusAppOnAuth: false`；自定义应用名用 `appName: <名字>`（默认 `DeepSeek Harness`）
-- 授权服务器如果无视请求的 scope、固定签发应用默认 scope（例如某些网关 只发 `auth_all` 而端点要求 `mcp`），面板会把两边的 scope 都摆出来并说明「重签无用」
+- 授权服务器如果无视请求的 scope、固定签发应用默认 scope（只发 `auth_all` 而端点要求 `mcp`），面板会把两边的 scope 都摆出来并说明「重签无用」
 - 「手动填写 token」折叠在下面（Bearer / API Key 头 / stdio 环境变量），给不支持 OAuth 或想直接贴 token 的场景
 
 #### 面板 API 的两条通道
@@ -176,7 +181,9 @@ ctx.slots.inject('main', () => ctx.slots.register({
         #   - https://example.com/catalog.json
         # storePath: /abs/path/connections.json
         # prefsPath: /abs/path/prefs.json
+        # credentialsPath: /abs/path/credentials.json
         # catalogPath: /abs/path/catalog-cache.json
+        autoRefresh: true          # OAuth 令牌到期前自动续期（定时器 + 面板 + 调用工具前）
 ```
 
 ## 数据与安全
@@ -185,6 +192,7 @@ ctx.slots.inject('main', () => ctx.slots.register({
 | --- | --- | --- |
 | `<DSH_HOME>/mcp-manager/connections-<profile>.json` | 受管连接（可能含 headers/env 凭据） | 0600，原子写 + `.bak` |
 | `<DSH_HOME>/mcp-manager/prefs-<profile>.json` | 收藏 / 标签 / 备注 / 探针历史 / 市场溯源 / 目录源 | 0600 |
+| `<DSH_HOME>/mcp-hub/credentials-<profile>.json` | 手动授权与 OAuth 凭据（含 refresh_token） | 目录 0700 / 文件 0600 |
 | `<DSH_HOME>/mcp-hub/catalog-cache.json` | 目录缓存（不含凭据） | 0600 |
 
 - Web API 只接受回环 Host、同源 Origin，并要求进程级随机 token（注入到页面）
@@ -198,7 +206,10 @@ npm test        # node --test test/*.test.mjs
 ```
 
 目前覆盖：目录 JSON 的三种形态与条目归一、来源/传输/状态自动标签、市场溯源优先于受管来源、
-偏好文件白名单与目录源去重。
+偏好文件白名单与目录源去重、凭据归一化与注入、OAuth 完整授权码流程（本地 mock 授权服务器）、
+凭据新鲜度判定、令牌自动续期的去重/退避、「启动扫描把过期令牌换新并重新注入连接」的端到端用例，
+「服务可连但工具未注册时以探针实测工具数为准」「profile 静态行启动补注入凭据」「DNS 不可达分类」，
+以及「续期带 resource/scope」「401 强制续期后重试」「注入后等运行配置生效再探测」三个时序用例。
 
 ## 安装
 
@@ -215,13 +226,17 @@ dsh plugin --profile desktop add /path/to/dsh-mcp-hub   # 本地目录
 
 ```
 lib/index.js       插件入口、业务编排、市场方法
-lib/inventory.js   loader 条目 → 统一清单（origin / 自动标签）
+lib/inventory.js   loader 条目 → 统一清单（origin / 自动标签）、标签分面计数
+lib/apps.js        按域名 / 前缀归组、按标签分组
 lib/catalog.js     市场目录拉取、规范化、缓存
 lib/registry-defaults.js 内置目录源
 lib/prefs.js       收藏/标签/备注/探针历史/市场溯源/目录源
 lib/store.js       受管连接存储
 lib/provision.js   记录 → dsh-mcp-client 条目
 lib/probe.js       MCP 握手探针
+lib/oauth.js       OAuth 2.1 + PKCE（动态注册 / 刷新）
+lib/refresh.js     令牌自动续期调度
+lib/credentials.js 凭据新鲜度判定
 lib/web.js         同源 HTTP API（含 market* 动作）
 lib/tools.js       对话工具 mcp_manager_* / mcp_hub_market_*
 client.js          面板（React，无构建，window.__ModuleLoader__）
