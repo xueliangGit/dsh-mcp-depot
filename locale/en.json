@@ -15,5 +15,7 @@
   "auth.oauthCancelled": "Authorization cancelled",
   "auth.oauthExpires": "Expires",
   "auth.oauthUnsupported": "This server is not HTTP-based, so browser authorization is unavailable — paste a token manually.",
-  "auth.manual": "Paste a token manually"
+  "auth.manual": "Paste a token manually",
+  "auth.oauthRestart": "Re-authorize in browser",
+  "auth.oauthHintConfigured": "This credential works. If it is revoked or lacks scope, just authorize again in the browser."
 }

@@ -3,6 +3,18 @@
 本文件记录 `dsh-mcp-hub` 的变更。0.1.0 之前的历史请参见上游
 [`dsh-mcp-manager` CHANGELOG](https://github.com/gainaixiaobing/dsh-mcp-manager)。
 
+## 0.4.1
+
+- **修 OAuth token 被判 invalid_token**：资源端 `/.well-known/oauth-protected-resource`
+  里的 `scopes_supported`（如 `mcp`）此前被忽略，授权 URL 不带 scope，
+  授权服务器于是发了宽权限 token（如 `auth_all`），MCP 端点比对 scope 后回 401
+  `invalid_token`。现在默认使用资源端声明的 scope。
+- 授权成功后自动补一次探针，「探测失败 / 无工具」这类旧结论会自己刷掉；
+  面板再补一次刷新跟上结果。
+- 授权区重排：按钮 + 说明一行，已配置时按钮变「重新授权（浏览器）」；
+  成功提示 8 秒后自动消失。
+- 探针返回 401 / `invalid_token` 且已配置凭据时，授权区直接提示「服务端拒绝了当前凭据，
+  多半是 scope 不足或 token 已失效，点重新授权」。
 ## 0.4.0
 
 ### 一键 OAuth 授权

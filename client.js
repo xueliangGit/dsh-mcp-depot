@@ -116,6 +116,7 @@ window.__ModuleLoader__.load({
         oauthTitle: '一键授权',
         oauthHint: '点按钮会打开浏览器，在服务商页面同意后自动回来，不需要手工粘贴 token。',
         oauthStart: '一键授权（浏览器）',
+        oauthRestart: '重新授权（浏览器）',
         oauthStarting: '正在打开…',
         oauthWaiting: '已打开浏览器，请完成授权后回到这里…',
         oauthReopen: '重新打开授权页',
@@ -126,6 +127,8 @@ window.__ModuleLoader__.load({
         oauthExpires: '有效期至',
         oauthUnsupported: '当前服务不是 HTTP 服务，不支持浏览器授权，请手动填写。',
         manual: '手动填写 token',
+        rejected: '服务端拒绝了当前凭据（401 / invalid_token）：多半是 scope 不足或 token 已失效，点「重新授权」再试一次。',
+        oauthHintConfigured: '当前凭据可正常使用；若被吊销或权限不足，重新走一次浏览器授权即可。',
       },
       tagHint: { category: '分类', vendor: '厂商' },
       panel: { label: 'MCP 中心', title: 'MCP 中心' },
@@ -447,6 +450,7 @@ window.__ModuleLoader__.load({
         oauthTitle: 'One-click authorization',
         oauthHint: 'Opens your browser and comes back here automatically once you approve — no copy-paste needed.',
         oauthStart: 'Authorize in browser',
+        oauthRestart: 'Re-authorize in browser',
         oauthStarting: 'Opening…',
         oauthWaiting: 'Browser opened — finish the consent, then come back here…',
         oauthReopen: 'Reopen authorization page',
@@ -457,6 +461,8 @@ window.__ModuleLoader__.load({
         oauthExpires: 'Expires',
         oauthUnsupported: 'This server is not HTTP-based, so browser authorization is unavailable — paste a token manually.',
         manual: 'Paste a token manually',
+        rejected: 'The server rejected this credential (401 / invalid_token) — usually a missing scope or a revoked token. Try “Re-authorize”.',
+        oauthHintConfigured: 'This credential works. If it is revoked or lacks scope, just authorize again in the browser.',
       },
       tagHint: { category: 'Category', vendor: 'Vendor' },
       panel: { label: 'MCP Hub', title: 'MCP Hub' },
@@ -957,6 +963,19 @@ window.__ModuleLoader__.load({
         border: '1px solid var(--dsw-alias-border-l2, #e7e9ee)',
       },
       oauthTitle: { fontSize: '12.5px', fontWeight: '600', color: 'var(--dsw-alias-label-primary, #1b1d21)' },
+      oauthHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' },
+      oauthActionRow: { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', minWidth: '0' },
+      oauthWaiting: { fontSize: '12px', lineHeight: '18px', color: 'var(--dsw-alias-label-secondary, #61666b)' },
+      oauthHintText: {
+        flex: '1 1 220px', minWidth: '0', fontSize: '11.5px', lineHeight: '1.6',
+        color: 'var(--dsw-alias-label-secondary, #61666b)',
+      },
+      oauthButton: {
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
+        height: '28px', padding: '0 14px', borderRadius: '8px', cursor: 'pointer',
+        border: '1px solid transparent', background: 'var(--mcpmm-brand, #4d6bfe)', color: '#fff',
+        fontSize: '12px', fontWeight: '600', whiteSpace: 'nowrap',
+      },
       manualBox: { borderRadius: '10px' },
       manualSummary: {
         cursor: 'pointer', fontSize: '12px', color: 'var(--dsw-alias-label-secondary, #61666b)',
@@ -974,6 +993,7 @@ window.__ModuleLoader__.load({
       },
       warning: { fontSize: '12px', lineHeight: '18px', color: 'var(--mcpmm-warn)' },
       error: { fontSize: '12px', lineHeight: '18px', color: 'var(--mcpmm-error)' },
+      warn: { fontSize: '12px', lineHeight: '18px', color: 'var(--mcpmm-warn, #d08b24)' },
 
       // ── 空态 / 页脚 ───────────────────────────────────────────
       emptyState: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', padding: '40px 16px', border: '1px dashed var(--mcpmm-border)', borderRadius: '11px' },
@@ -2574,6 +2594,12 @@ window.__ModuleLoader__.load({
         else if (next === 'apiKey') { setHeader('X-Api-Key'); setScheme(''); }
       }
 
+      React.useEffect(() => {
+        if (message === '') return undefined;
+        const timer = setTimeout(() => setMessage(''), 8000);
+        return () => clearTimeout(timer);
+      }, [message]);
+
       async function startOauth() {
         setBusy(true);
         setError('');
@@ -2616,6 +2642,8 @@ window.__ModuleLoader__.load({
               if (applied?.applied === false) setError(`${t('auth.failed')}：${applied.error ?? ''}`);
               else setMessage(applied?.runtimeOnly === true ? t('auth.savedRuntime') : t('auth.oauthDone'));
               onChanged?.();
+              // 授权后插件会自动补一次探针，稍后再刷一次让状态/工具数跟上
+              setTimeout(() => { onChanged?.(); }, 3000);
             } else if (result?.status === 'failed' || result?.status === 'unknown') {
               setFlowState('failed');
               setFlowId('');
@@ -2681,26 +2709,29 @@ window.__ModuleLoader__.load({
           : `${t('auth.configured')} · ${auth.kind === 'env' ? auth.name : `${auth.header}${auth.scheme ? ` / ${auth.scheme.trim()}` : ''}`} · ${auth.masked}`
         : t('auth.notConfigured');
 
+      // 服务端在 401 里说 invalid_token：多半是 scope 不够或 token 被吊销，直接引导重新授权
+      const lastProbeError = String(server?.lastProbe?.error ?? '');
+      const credentialRejected = auth.configured === true && /\b401\b|invalid_token/i.test(lastProbeError);
+
       const oauthBlock = canOauth
         ? h('div', { style: styles.oauthBox },
-          h('div', { style: styles.inlineRow },
-            h('span', { style: styles.oauthTitle }, t('auth.oauthTitle')),
-            flowState === 'pending'
-              ? h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: cancelOauth }, t('auth.oauthCancel'))
-              : h('button', {
-                type: 'button',
-                className: 'mcpmm-btn',
-                style: styles.primaryButton,
-                disabled: busy || flowState === 'pending',
-                onClick: startOauth,
-              }, busy ? t('auth.oauthStarting') : t('auth.oauthStart'))),
           flowState === 'pending'
-            ? h('div', { style: styles.inlineRow },
-              h('span', { style: styles.hint }, t('auth.oauthWaiting')),
+            ? h('div', { style: styles.oauthActionRow },
+              h('span', { style: styles.oauthWaiting }, t('auth.oauthWaiting')),
               authorizeUrl !== ''
                 ? h('a', { style: styles.link, href: authorizeUrl, target: '_blank', rel: 'noreferrer' }, t('auth.oauthReopen'))
-                : null)
-            : h('span', { style: styles.hint }, t('auth.oauthHint')),
+                : null,
+              h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: cancelOauth }, t('auth.oauthCancel')))
+            : h('div', { style: styles.oauthActionRow },
+              h('button', {
+                type: 'button',
+                className: 'mcpmm-btn mcpmm-btn--primary',
+                style: styles.oauthButton,
+                disabled: busy,
+                onClick: startOauth,
+              }, busy ? t('auth.oauthStarting') : auth.configured === true ? t('auth.oauthRestart') : t('auth.oauthStart')),
+              h('span', { style: styles.oauthHintText },
+                auth.configured === true ? t('auth.oauthHintConfigured') : t('auth.oauthHint'))),
           flowError !== ''
             ? h('span', { style: styles.error }, `${t('auth.oauthFailed')}：${flowError}`)
             : null)
@@ -2770,6 +2801,9 @@ window.__ModuleLoader__.load({
           auth.configured === true
             ? h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, disabled: busy, onClick: clear }, t('auth.clear'))
             : null),
+        credentialRejected
+          ? h('span', { style: styles.warn }, t('auth.rejected'))
+          : null,
         oauthBlock,
         manualBlock,
         error !== '' ? h('span', { style: styles.error }, error) : null,

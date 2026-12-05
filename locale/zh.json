@@ -15,5 +15,7 @@
   "auth.oauthCancelled": "已取消授权",
   "auth.oauthExpires": "有效期至",
   "auth.oauthUnsupported": "当前服务不是 HTTP 服务，不支持浏览器授权，请手动填写。",
-  "auth.manual": "手动填写 token"
+  "auth.manual": "手动填写 token",
+  "auth.oauthRestart": "重新授权（浏览器）",
+  "auth.oauthHintConfigured": "当前凭据可正常使用；若被吊销或权限不足，重新走一次浏览器授权即可。"
 }
