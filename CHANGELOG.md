@@ -5,6 +5,18 @@
 
 ## 未发布
 
+- **按域名查归属，自动出归属标签**：连接地址里的域名在线查一次「这域名是谁的」，
+  查到持有者就打 `owner:<公司名>`（`lib/domain-lookup.js`）。数据源按顺序互补：
+  注册局 RDAP 直连（`.com`/`.net` → Verisign，`.org` → PIR，`.io`/`.ai` → Identity Digital，
+  其余按 IANA bootstrap 现取；不用 `rdap.org` 这类聚合站，它会 403 非浏览器 UA）→
+  `.cn` 等无 RDAP 的后缀回落 CNNIC WHOIS → 还查不到就读 TLS 证书的 `O=`（跳过
+  `O=github.com`、`*.example.com` 这种把域名填进 O 的情况）→ 约 5s 后端口 43 兜底。
+  隐私保护是常态，所以 `owner`（持有者）和 `registrar`（注册商）分开返回、互不顶替：
+  `microsoft.com` / `github.com` 的注册商都是 MarkMonitor，拿它当持有者会把一堆大公司
+  标成同一家。泛称（`Domain Administrator`）、隐私代理（DNStination 等）、随机串一律当没查到，
+  查不到就只留 `domain:` 标签。`owner:` 参与「按标签」分组（🏢），目录里的 `vendor:` 仍是行内元信息。
+  查询结果常驻内存，缺失的在 `snapshot()` 后后台补，不阻塞面板渲染；`domainLookup: false` 可整体关掉。
+
 ## 0.6.0
 
 - **修「按标签」视图里同一个服务出现两次**：市场安装会把目录里的 `category` / `vendor`

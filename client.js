@@ -162,7 +162,7 @@ window.__ModuleLoader__.load({
         oauthHintConfigured: '当前凭据可正常使用；若被吊销或权限不足，重新走一次浏览器授权即可。',
         oauthHintRejected: '上次探测被服务端拒绝（401），当前凭据不可用：点上面的按钮重新授权。刚续期仍被拒的话，是授权服务器签发的受众/scope 不对。',
       },
-      tagHint: { category: '分类', vendor: '厂商', domain: '域名' },
+      tagHint: { category: '分类', vendor: '厂商', domain: '域名', owner: '归属' },
       panel: { label: 'MCP 中心', title: 'MCP 中心' },
       tabs: { list: '清单', market: '市场', sources: '目录源' },
       market: {
@@ -247,6 +247,7 @@ window.__ModuleLoader__.load({
         rename: '重命名',
         restore: '恢复自动识别',
         renamePlaceholder: '分组名称（默认是域名）',
+        registrarHint: '域名注册商：{name}',
         save: '保存',
         cancel: '取消',
         renamed: '已重命名为 {name}',
@@ -530,7 +531,7 @@ window.__ModuleLoader__.load({
         oauthHintConfigured: 'This credential works. If it is revoked or lacks scope, just authorize again in the browser.',
         oauthHintRejected: 'The last probe was rejected (401), so this credential is not usable — re-authorize above. If a just-renewed token is still rejected, the issued audience/scope is wrong.',
       },
-      tagHint: { category: 'Category', vendor: 'Vendor', domain: 'Domain' },
+      tagHint: { category: 'Category', vendor: 'Vendor', domain: 'Domain', owner: 'Owner' },
       panel: { label: 'MCP Hub', title: 'MCP Hub' },
       tabs: { list: 'Servers', market: 'Market', sources: 'Sources' },
       market: {
@@ -615,6 +616,7 @@ window.__ModuleLoader__.load({
         rename: 'Rename',
         restore: 'Restore auto',
         renamePlaceholder: 'Group name (defaults to domain)',
+        registrarHint: 'Domain registrar: {name}',
         save: 'Save',
         cancel: 'Cancel',
         renamed: 'Renamed to {name}',
@@ -1472,6 +1474,8 @@ window.__ModuleLoader__.load({
           ...(app.icon ? { icon: app.icon } : {}),
           ...(app.vendor ? { vendor: app.vendor } : {}),
           ...(app.domain ? { domain: app.domain } : {}),
+          ...(app.owner ? { owner: app.owner } : {}),
+          ...(app.registrar ? { registrar: app.registrar } : {}),
           source: app.source,
           singleton: true,
           serverIds: [],
@@ -2755,7 +2759,7 @@ window.__ModuleLoader__.load({
       const kind = String(tag).slice(0, index);
       const value = String(tag).slice(index + 1);
       if (kind === 'origin') return `${t('filter.origin')}·${t('origin.' + value)}`;
-      if (kind === 'category' || kind === 'vendor' || kind === 'domain') return `${t('tagHint.' + kind)}·${value}`;
+      if (kind === 'category' || kind === 'vendor' || kind === 'domain' || kind === 'owner') return `${t('tagHint.' + kind)}·${value}`;
       return value;
     }
 
@@ -3152,6 +3156,10 @@ window.__ModuleLoader__.load({
       const source = app?.source;
       // 标题就是分组名：按域名分组时是域名，手动改名后是用户起的名字。
       const domain = app?.domain ?? '';
+      // 域名归属（在线查到才有）：持有者是「这家公司」，注册商回答「挂在哪家服务商」。
+      const owner = typeof app?.owner === 'string' ? app.owner : '';
+      const registrar = typeof app?.registrar === 'string' ? app.registrar : '';
+      const vendorLabel = owner !== '' ? owner : (typeof app?.vendor === 'string' ? app.vendor : '');
       const total = Number.isFinite(Number(app?.total)) ? Number(app.total) : servers.length;
       const connected = Number.isFinite(Number(app?.connected)) ? Number(app.connected) : 0;
       const failed = Number.isFinite(Number(app?.failed)) ? Number(app.failed) : 0;
@@ -3182,8 +3190,14 @@ window.__ModuleLoader__.load({
               h('span', { style: styles.groupName }, name),
               source === 'manual' ? h(Tag, null, t('apps.manual')) : null),
             h('span', { style: styles.groupMetaRow },
-              // 副标题：厂商 · 域名。按域名分组时标题本身就是域名，不重复显示
-              app?.vendor ? h('span', { className: 'mcpmm-meta', style: styles.groupMeta }, String(app.vendor)) : null,
+              // 副标题：厂商（或查到的持有者）· 域名。按域名分组时标题本身就是域名，不重复显示
+              vendorLabel !== ''
+                ? h('span', {
+                  className: 'mcpmm-meta',
+                  style: styles.groupMeta,
+                  title: registrar !== '' ? format(t, 'apps.registrarHint', { name: registrar }) : undefined,
+                }, vendorLabel)
+                : null,
               domain !== '' && domain !== name ? h('span', { className: 'mcpmm-meta', style: styles.groupMeta }, domain) : null,
               h('span', { className: 'mcpmm-meta', style: styles.groupMeta }, format(t, 'apps.services', { count: total })),
               h('span', { className: 'mcpmm-meta', style: styles.groupMeta }, format(t, 'apps.healthSummary', { connected, failed, disabled })),
@@ -3234,7 +3248,7 @@ window.__ModuleLoader__.load({
       const tags = Array.isArray(prefs?.tags) ? prefs.tags : [];
       // 自动标签里只挑「有信息量」的两类展示成 chip；origin/transport/status 已经单独渲染。
       const metaTags = (Array.isArray(server.tags) ? server.tags : [])
-        .filter((tag) => typeof tag === 'string' && (tag.startsWith('category:') || tag.startsWith('vendor:') || tag.startsWith('domain:')))
+        .filter((tag) => typeof tag === 'string' && (tag.startsWith('category:') || tag.startsWith('vendor:') || tag.startsWith('domain:') || tag.startsWith('owner:')))
         .map((tag) => {
           const index = tag.indexOf(':');
           return { key: tag, kind: tag.slice(0, index), value: tag.slice(index + 1) };

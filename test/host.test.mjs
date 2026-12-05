@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { normalizeCatalogEntry, extractEntries, createCatalog } from '../lib/catalog.js';
 import { autoTagsOf, decorateServers, facetTagCounts } from '../lib/inventory.js';
 import { detectApp, groupServersByApp, detectVendor, groupServersByTag } from '../lib/apps.js';
+import { parseRdapEntities, parseWhoisText, ownerFromEntityName, ownerFromCertSubject, parseRdapBootstrap, createDomainLookup } from '../lib/domain-lookup.js';
 import { normalizeMarket, normalizeRegistries, applyPrefsPatch, emptyPrefs } from '../lib/prefs.js';
 import { normalizeCredential, maskSecret, credentialView, credentialHeaders, CredentialStore } from '../lib/credentials.js';
 import * as oauth from '../lib/oauth.js';
@@ -118,6 +119,193 @@ test('插件不内置任何具体 MCP：没有产品目录', async () => {
   assert.equal('suggestTags' in apps, false, '标签建议依赖内置厂商信息，已随目录移除');
 });
 
+test('域名归属：证书 subject 里只有公司名才算数', () => {
+  assert.equal(ownerFromCertSubject({ O: 'Microsoft Corporation', CN: 'www.microsoft.com' }), 'Microsoft');
+  // 通配符证书的 O 是域名，不是公司
+  assert.equal(ownerFromCertSubject({ O: '*.chanjet.com', CN: '*.chanjet.com' }), '');
+  // O 里直接填域名也不是公司名
+  assert.equal(ownerFromCertSubject({ O: 'github.com', CN: 'github.com' }), '');
+  // O 不可用时看 CN，但 CN 是域名同样不算
+  assert.equal(ownerFromCertSubject({ CN: 'api.openai.com' }), '');
+  assert.equal(ownerFromCertSubject(null), '');
+});
+
+test('域名归属：RDAP 里能取出持有者组织名', () => {
+  const payload = {
+    entities: [
+      { roles: ['registrar'], vcardArray: ['vcard', [['fn', {}, 'text', 'Alibaba Cloud Computing (Beijing) Co., Ltd.']]] },
+      {
+        roles: ['registrant'],
+        vcardArray: ['vcard', [['fn', {}, 'text', '畅捷通信息技术股份有限公司'], ['org', {}, 'text', '畅捷通信息技术股份有限公司']]],
+      },
+    ],
+  };
+  const info = parseRdapEntities(payload);
+  assert.equal(info.owner, '畅捷通信息技术股份有限公司');
+  assert.equal(info.registrar, 'Alibaba Cloud Computing');
+});
+
+test('域名归属：只有注册商时 owner 留空，不拿注册商顶替', () => {
+  const payload = {
+    entities: [
+      { roles: ['registrar'], vcardArray: ['vcard', [['fn', {}, 'text', 'MarkMonitor Inc.']]] },
+    ],
+  };
+  // microsoft.com / github.com 都是这个形状：registrar 是 MarkMonitor，
+  // 拿它当持有者会把一堆大公司误标成同一家。
+  const info = parseRdapEntities(payload);
+  assert.equal(info.owner, '');
+  assert.equal(info.registrar, 'MarkMonitor');
+});
+
+test('域名归属：持有者被隐私保护时 owner 留空', () => {
+  const payload = {
+    entities: [
+      { roles: ['registrar'], vcardArray: ['vcard', [['fn', {}, 'text', 'MarkMonitor Inc.']]] },
+      { roles: ['registrant'], vcardArray: ['vcard', [['fn', {}, 'text', 'REDACTED FOR PRIVACY']]] },
+    ],
+  };
+  const info = parseRdapEntities(payload);
+  assert.equal(info.owner, '');
+  assert.equal(info.registrar, 'MarkMonitor');
+});
+
+test('域名归属：WHOIS 文本（.cn 走 CNNIC）能取出持有者', () => {
+  const text = `
+Domain Name: chanjet.com.cn
+Registrant: 畅捷通信息技术股份有限公司
+Registrant Contact Email: xcw@chanjet.com
+Sponsoring Registrar: Alibaba Cloud Computing (Beijing) Co., Ltd.
+`;
+  const info = parseWhoisText(text);
+  assert.equal(info.owner, '畅捷通信息技术股份有限公司');
+  assert.equal(info.registrar, 'Alibaba Cloud Computing');
+});
+
+test('域名归属：WHOIS 里的 REDACTED 要当作没查到', () => {
+  const text = `
+Domain Name: google.com
+Registrant Organization: REDACTED FOR PRIVACY
+Registrar: Markmonitor Inc.
+`;
+  const info = parseWhoisText(text);
+  assert.equal(info.owner, '');
+  assert.equal(info.registrar, 'Markmonitor');
+});
+
+test('域名归属：实体名要清洗成可读的公司名', () => {
+  assert.equal(ownerFromEntityName('Alibaba Cloud Computing (Beijing) Co., Ltd.'), 'Alibaba Cloud Computing');
+  assert.equal(ownerFromEntityName('阿里云计算有限公司（万网）'), '阿里云计算有限公司');
+  assert.equal(ownerFromEntityName('REDACTED FOR PRIVACY'), '');
+  assert.equal(ownerFromEntityName('Data Redacted for Privacy'), '');
+  // 泛称不是公司名（x.ai 的 registrant 就是 Domain Administrator）
+  assert.equal(ownerFromEntityName('Domain Administrator'), '');
+  assert.equal(ownerFromEntityName('  '), '');
+});
+
+test('域名归属：查不到就返回空，不猜', () => {
+  const empty = { owner: '', registrar: '' };
+  assert.deepEqual(parseRdapEntities({ entities: [] }), empty);
+  assert.deepEqual(parseRdapEntities(null), empty);
+  assert.deepEqual(parseWhoisText(''), empty);
+  assert.deepEqual(parseWhoisText('No match for "NOWHERE.TLD".'), empty);
+});
+
+test('域名归属：查表带缓存，同一个域名只查一次', async () => {
+  const calls = [];
+  const lookup = createDomainLookup({
+    fetchImpl: async (url) => {
+      calls.push(url);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          entities: [
+            { roles: ['registrant'], vcardArray: ['vcard', [['fn', {}, 'text', 'Example Inc.']]] },
+            { roles: ['registrar'], vcardArray: ['vcard', [['fn', {}, 'text', 'MarkMonitor Inc.']]] },
+          ],
+        }),
+      };
+    },
+  });
+  const first = await lookup('example.com');
+  const second = await lookup('example.com');
+  assert.deepEqual(first, { owner: 'Example', registrar: 'MarkMonitor' });
+  assert.deepEqual(second, first);
+  assert.equal(calls.length, 1, '同一个域名只应查一次');
+  assert.ok(calls[0].includes('example.com'));
+});
+
+test('域名归属：网络失败返回空结果，不抛错', async () => {
+  const lookup = createDomainLookup({
+    fetchImpl: async () => { throw new Error('network down'); },
+  });
+  assert.deepEqual(await lookup('example.com'), { owner: '', registrar: '' });
+});
+
+test('域名归属：IANA bootstrap 能解析出 TLD → 注册局地址', () => {
+  const payload = {
+    services: [
+      [['com', 'net'], ['https://rdap.verisign.com/com/v1/']],
+      [['io'], ['http://insecure.example/rdap/', 'https://rdap.identitydigital.services/rdap/']],
+    ],
+  };
+  const map = parseRdapBootstrap(payload);
+  assert.equal(map.get('com'), 'https://rdap.verisign.com/com/v1/');
+  assert.equal(map.get('net'), 'https://rdap.verisign.com/com/v1/');
+  // 优先 https，并补上结尾的 /
+  assert.equal(map.get('io'), 'https://rdap.identitydigital.services/rdap/');
+  assert.equal(parseRdapBootstrap(null).size, 0);
+  assert.equal(parseRdapBootstrap({ services: [] }).size, 0);
+});
+
+test('域名归属：内置表里的 TLD 不去读 bootstrap（省掉一次慢请求）', async () => {
+  const calls = [];
+  const lookup = createDomainLookup({
+    fetchImpl: async (url) => {
+      calls.push(url);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ services: [[['com'], ['https://bootstrap.example/']]] }),
+      };
+    },
+  });
+  await lookup('example.com');
+  assert.equal(calls.length, 1, '只应请求注册局，不应请求 bootstrap');
+  assert.ok(calls[0].startsWith('https://rdap.verisign.com/com/v1/domain/example.com'));
+});
+
+test('域名归属：查到持有者就自动加归属标签', () => {
+  const servers = [
+    { serverName: 'chanjet', origin: 'managed', transport: 'http', status: 'connected', app: { domain: 'chanjet.com.cn' } },
+    { serverName: 'unknown', origin: 'managed', transport: 'http', status: 'connected', app: { domain: 'nowhere.example' } },
+  ];
+  decorateServers(servers, {}, { 'chanjet.com.cn': { owner: '畅捷通信息技术股份有限公司', registrar: '阿里云计算' } });
+  assert.ok(servers[0].tags.includes('owner:畅捷通信息技术股份有限公司'), '应带归属标签');
+  assert.equal(servers[0].app.registrar, '阿里云计算', '注册商单独挂在 app 上，用于回答「哪个服务商」');
+  // 查不到就只有域名标签，不硬凑归属
+  assert.equal(servers[1].tags.some((tag) => tag.startsWith('owner:')), false);
+  assert.ok(servers[1].tags.includes('domain:nowhere.example'));
+});
+
+test('域名归属：目录里的厂商和在线查到的归属互不覆盖', () => {
+  const servers = [
+    {
+      serverName: 'chanjet',
+      origin: 'managed',
+      transport: 'http',
+      status: 'connected',
+      app: { domain: 'chanjet.com.cn' },
+      market: { vendor: '畅捷通' },
+    },
+  ];
+  decorateServers(servers, {}, { 'chanjet.com.cn': { owner: '畅捷通信息技术股份有限公司' } });
+  // 目录厂商是人工核过的元信息，在线归属是域名注册信息，两者并存、各用各的前缀
+  assert.ok(servers[0].tags.includes('vendor:畅捷通'));
+  assert.ok(servers[0].tags.includes('owner:畅捷通信息技术股份有限公司'));
+});
+
 test('按域名自动分组：同一可注册域名的不同主机归到一组', () => {
   const a = detectVendor({ serverName: 'svc-a', url: 'https://mcp.example.com/v1' });
   const b = detectVendor({ serverName: 'svc-b', url: 'https://api.example.com/v2' });
@@ -147,6 +335,22 @@ test('按域名分组：同域多主机合并成一张卡，不同域名分开',
   assert.equal(byId.get('host:example.org').total, 1);
 });
 
+test('按域名分组：查到归属就把持有者和注册商带到应用卡上', () => {
+  const servers = [
+    {
+      serverName: 'svc-a',
+      status: 'connected',
+      toolCount: 1,
+      app: { id: 'host:chanjet.com.cn', name: 'chanjet.com.cn', domain: 'chanjet.com.cn', source: 'host', owner: '畅捷通信息技术股份有限公司', registrar: '阿里云计算有限公司' },
+    },
+  ];
+  const [group] = groupServersByApp(servers);
+  assert.equal(group.owner, '畅捷通信息技术股份有限公司');
+  assert.equal(group.registrar, '阿里云计算有限公司');
+  // 名称仍是域名：这张卡讲的是「哪个域名」，归属是补充信息
+  assert.equal(group.name, 'chanjet.com.cn');
+});
+
 test('域名自动打成标签：按标签视图不用手工打标就能按域名分组', () => {
   const tags = autoTagsOf({ origin: 'profile', transport: 'http', status: 'connected', app: { domain: 'example.com' } });
   assert.ok(tags.includes('domain:example.com'), '有域名就该派生 domain: 标签');
@@ -162,6 +366,17 @@ test('域名自动打成标签：按标签视图不用手工打标就能按域�
   assert.equal(domainGroup.name, 'example.com', '组名去掉 domain: 前缀');
   assert.equal(domainGroup.total, 2);
   assert.ok(groups.some((group) => group.id === 'tag:内网'), '用户标签照旧成组');
+});
+
+test('域名归属标签：按标签视图能按持有公司分组，组名不带前缀', () => {
+  const groups = groupServersByTag([
+    { id: '1', serverName: 'mcphub-prod', status: 'connected', tags: ['owner:畅捷通信息技术股份有限公司', 'domain:chanjet.com'] },
+    { id: '2', serverName: 'mcphub-inte', status: 'connected', tags: ['owner:畅捷通信息技术股份有限公司', 'domain:chanjet.com'] },
+  ]);
+  const ownerGroup = groups.find((group) => group.id === 'tag:owner:畅捷通信息技术股份有限公司');
+  assert.ok(ownerGroup, '归属标签要参与分组');
+  assert.equal(ownerGroup.name, '畅捷通信息技术股份有限公司', '组名去掉 owner: 前缀');
+  assert.equal(ownerGroup.total, 2);
 });
 
 test('detectApp 仍向后兼容：返回的分组描述带域名', () => {
@@ -575,6 +790,8 @@ test('启动扫描：过期令牌换新并重新注入到运行中的连接', as
       storePath: join(dir, 'connections.json'),
       prefsPath: join(dir, 'prefs.json'),
       credentialsPath: join(dir, 'credentials.json'),
+      // 单测不碰外网：域名归属会在 snapshot 时后台发起真实查询
+      domainLookup: false,
     });
     await manager.init();
     manager.stopAutoRefresh();
@@ -656,6 +873,8 @@ test('探针实测：服务可连但工具没进全局表时，面板显示实�
       storePath: join(dir, 'connections.json'),
       prefsPath: join(dir, 'prefs.json'),
       credentialsPath: join(dir, 'credentials.json'),
+      // 单测不碰外网：域名归属会在 snapshot 时后台发起真实查询
+      domainLookup: false,
     });
     await manager.init();
     manager.stopAutoRefresh();
@@ -737,6 +956,8 @@ test('启动注入：profile 静态行也要用已保存的凭据，否则重启
       storePath: join(dir, 'connections.json'),
       prefsPath: join(dir, 'prefs.json'),
       credentialsPath: join(dir, 'credentials.json'),
+      // 单测不碰外网：域名归属会在 snapshot 时后台发起真实查询
+      domainLookup: false,
     });
     await manager.init();
     manager.stopAutoRefresh();
@@ -895,6 +1116,8 @@ test('探针遇 401：自动强制续期一次并重试，不用等令牌自然�
       storePath: join(dir, 'connections.json'),
       prefsPath: join(dir, 'prefs.json'),
       credentialsPath: join(dir, 'credentials.json'),
+      // 单测不碰外网：域名归属会在 snapshot 时后台发起真实查询
+      domainLookup: false,
     });
     await manager.init();
     manager.stopAutoRefresh();
@@ -1014,6 +1237,8 @@ test('注入竞态：宿主晚一步才把新头落到运行配置时，探针�
       storePath: join(dir, 'connections.json'),
       prefsPath: join(dir, 'prefs.json'),
       credentialsPath: join(dir, 'credentials.json'),
+      // 单测不碰外网：域名归属会在 snapshot 时后台发起真实查询
+      domainLookup: false,
     });
     await manager.init();
     manager.stopAutoRefresh();

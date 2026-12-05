@@ -59,6 +59,7 @@ DSH 里的 MCP 服务有三个来路，通常散落在三个互不相识的地�
 
 - 三种来源同表显示，行内徽章区分；顶部可按 **来源** / **状态** / **标签** 过滤，支持多标签 AND 与关键词搜索
 - 三种视图：**按域名**（按连接地址的可注册域名自动归组，插件不内置任何产品表）、**按标签**（多维度列组：用户标签 + 由域名自动派生的标签）、**平铺**
+- **域名归属**：拿连接地址的域名在线查「这域名是谁的」——注册局 RDAP 优先（直连 Verisign / PIR / Identity Digital 等，常见 TLD 带内置地址表，其余走 IANA bootstrap），`.cn` 等无 RDAP 的后缀回落 CNNIC WHOIS；持有者被隐私保护时（`.com` 的常态）最后读一次 TLS 证书的 `O=`。查到就自动打 `owner:<公司名>` 标签，查不到就只留 `domain:<域名>`，**不猜**。注册商单独记在 `app.registrar`（回答「挂在哪家服务商」），不拿来冒充持有者——`.com` 大厂的 registrant 普遍被隐私保护，而 registrar 常是同一家代理（`MarkMonitor`），顶替会把一堆公司标成同一个名字。`owner:` 参与「按标签」分组（🏢），目录里人工核过的 `vendor:`（🏷️）则只当行内元信息
 - 标签筛选是交叉的（与），且每个标签旁的数字是**分面计数**：显示「在当前其它筛选下再加它还剩几个」，选中过的显示自身总数保持稳定
 - 启停 / 编辑 / 删除、握手探针（真实 `initialize` + `tools/list`，含延迟、协议版本、工具数、stderr、错误码与 20 次历史）
 - 工具中心与在线试用（走 `ctx.tools.execute` 的 guard，先 `dryRun` 校验参数）
@@ -184,6 +185,7 @@ ctx.slots.inject('main', () => ctx.slots.register({
         # credentialsPath: /abs/path/credentials.json
         # catalogPath: /abs/path/catalog-cache.json
         autoRefresh: true          # OAuth 令牌到期前自动续期（定时器 + 面板 + 调用工具前）
+        domainLookup: true         # 按域名在线查归属（注册局 RDAP / WHOIS），给服务打厂商标签
 ```
 
 ## 数据与安全
@@ -208,8 +210,10 @@ npm test        # node --test test/*.test.mjs
 目前覆盖：目录 JSON 的三种形态与条目归一、来源/传输/状态自动标签、市场溯源优先于受管来源、
 偏好文件白名单与目录源去重、凭据归一化与注入、OAuth 完整授权码流程（本地 mock 授权服务器）、
 凭据新鲜度判定、令牌自动续期的去重/退避、「启动扫描把过期令牌换新并重新注入连接」的端到端用例，
-「服务可连但工具未注册时以探针实测工具数为准」「profile 静态行启动补注入凭据」「DNS 不可达分类」，
-以及「续期带 resource/scope」「401 强制续期后重试」「注入后等运行配置生效再探测」三个时序用例。
+「服务可连但工具未注册时以探针实测工具数为准」「profile 静态行启动补注入凭据」「DNS 不可达分类」、
+「续期带 resource/scope」「401 强制续期后重试」「注入后等运行配置生效再探测」三个时序用例，
+以及域名归属的 RDAP/WHOIS 解析、隐私占位与泛称过滤、「只有注册商时不冒充持有者」、
+内置 TLD 表优先于慢速 bootstrap、查询结果缓存与失败不抛错。
 
 ## 安装
 
@@ -228,6 +232,7 @@ dsh plugin --profile desktop add /path/to/dsh-mcp-hub   # 本地目录
 lib/index.js       插件入口、业务编排、市场方法
 lib/inventory.js   loader 条目 → 统一清单（origin / 自动标签）、标签分面计数
 lib/apps.js        按域名 / 前缀归组、按标签分组
+lib/domain-lookup.js 域名归属（RDAP / WHOIS 解析与在线查询缓存）
 lib/catalog.js     市场目录拉取、规范化、缓存
 lib/registry-defaults.js 内置目录源
 lib/prefs.js       收藏/标签/备注/探针历史/市场溯源/目录源
