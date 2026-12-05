@@ -130,6 +130,8 @@ window.__ModuleLoader__.load({
         rejected: '服务端拒绝了当前凭据（401 / invalid_token）：多半是 scope 不足或 token 已失效，点「重新授权」再试一次。',
         scopeMismatch: '授权服务器签发的是 scope={granted}，而该服务要求 scope={required}——重签无法改变这一点，需要服务端放行，或用下方「手动填写 token」粘贴一个带该 scope 的令牌。',
         oauthHintBlocked: '重签仍会拿到同样的 scope，除非服务端调整授权配置。',
+        syncing: '授权已应用，正在重连并拉取工具…',
+        syncSlow: '授权已应用。工具清单还在同步，稍后会自动刷新；仍为空就点一次「探针」看看。',
         oauthHintConfigured: '当前凭据可正常使用；若被吊销或权限不足，重新走一次浏览器授权即可。',
       },
       tagHint: { category: '分类', vendor: '厂商' },
@@ -466,6 +468,8 @@ window.__ModuleLoader__.load({
         rejected: 'The server rejected this credential (401 / invalid_token) — usually a missing scope or a revoked token. Try “Re-authorize”.',
         scopeMismatch: 'The authorization server issued scope={granted}, but this server requires scope={required}. Re-authorizing cannot fix that — the server side must allow it, or paste a token with the right scope via “Paste a token manually”.',
         oauthHintBlocked: 'Re-authorizing returns the same scope until the server changes its authorization config.',
+        syncing: 'Credential applied — reconnecting and fetching tools…',
+        syncSlow: 'Credential applied. The tool list is still syncing; it will refresh shortly. If it stays empty, run “Probe”.',
         oauthHintConfigured: 'This credential works. If it is revoked or lacks scope, just authorize again in the browser.',
       },
       tagHint: { category: 'Category', vendor: 'Vendor' },
@@ -997,6 +1001,7 @@ window.__ModuleLoader__.load({
       },
       warning: { fontSize: '12px', lineHeight: '18px', color: 'var(--mcpmm-warn)' },
       error: { fontSize: '12px', lineHeight: '18px', color: 'var(--mcpmm-error)' },
+      syncRow: { display: 'inline-flex', alignItems: 'center', gap: '7px', fontSize: '12px', lineHeight: '18px', color: 'var(--mcpmm-text-2)' },
       warn: { fontSize: '12px', lineHeight: '18px', color: 'var(--mcpmm-warn, #d08b24)' },
 
       // ── 空态 / 页脚 ───────────────────────────────────────────
@@ -1110,6 +1115,10 @@ window.__ModuleLoader__.load({
 .mcpmm-root ::-webkit-scrollbar-thumb{background:var(--mcpmm-border-strong);border-radius:999px;border:2px solid transparent;background-clip:padding-box}
 .mcpmm-root ::-webkit-scrollbar-track{background:transparent}
 @keyframes mcpmm-fade{from{opacity:0}to{opacity:1}}
+@keyframes mcpmm-spin{to{transform:rotate(360deg)}}
+.mcpmm-spinner{display:inline-block;width:11px;height:11px;border:2px solid var(--mcpmm-border);
+  border-top-color:var(--mcpmm-text-2);border-radius:50%;animation:mcpmm-spin .8s linear infinite;
+  vertical-align:-1px}
 @keyframes mcpmm-pop{from{opacity:0;transform:translateY(6px) scale(.99)}to{opacity:1;transform:none}}
 `;
 
@@ -2589,6 +2598,25 @@ window.__ModuleLoader__.load({
       const isEnv = mode === 'env';
       const canOauth = auth.oauthSupported === true;
       const [manualOpen, setManualOpen] = React.useState(!canOauth && auth.configured !== true);
+      // 授权/保存成功到「工具真的拉回来」之间有几秒空档（重建连接 + 探针），
+      // 这里用轮询 + 转圈把这段过程显式化，避免看起来像卡住。
+      const [syncing, setSyncing] = React.useState(false);
+      const [syncTick, setSyncTick] = React.useState(0);
+      const syncBase = React.useRef(null);
+      const syncStart = React.useRef(0);
+
+      function toolCountOf() {
+        return Array.isArray(server?.tools)
+          ? server.tools.length
+          : (typeof server?.toolCount === 'number' ? server.toolCount : 0);
+      }
+
+      function beginSync() {
+        syncBase.current = { tools: toolCountOf() };
+        syncStart.current = Date.now();
+        setSyncing(true);
+        setSyncTick(0);
+      }
 
       function changeMode(next) {
         setMode(next);
@@ -2603,6 +2631,31 @@ window.__ModuleLoader__.load({
         const timer = setTimeout(() => setMessage(''), 8000);
         return () => clearTimeout(timer);
       }, [message]);
+
+      React.useEffect(() => {
+        if (!syncing) return undefined;
+        const timer = setTimeout(() => {
+          const elapsed = Date.now() - syncStart.current;
+          const toolsNow = toolCountOf();
+          const base = syncBase.current?.tools ?? 0;
+          // 工具真的到位：立刻结束（但至少转 1.2s，避免一闪而过看不见）
+          if (toolsNow > base && elapsed >= 1200) {
+            setSyncing(false);
+            syncBase.current = null;
+            return;
+          }
+          // 6 秒还没结果就停：可能是服务本身不提供工具，或连接失败
+          if (elapsed >= 6000) {
+            setSyncing(false);
+            syncBase.current = null;
+            if (toolsNow === 0) setMessage(t('auth.syncSlow'));
+            return;
+          }
+          onChanged?.();
+          setSyncTick((n) => n + 1);
+        }, 1200);
+        return () => clearTimeout(timer);
+      }, [syncing, syncTick, server?.toolCount, server?.tools]);
 
       async function startOauth() {
         setBusy(true);
@@ -2647,11 +2700,13 @@ window.__ModuleLoader__.load({
               setFlowState('done');
               setFlowId('');
               const applied = result.applied;
-              if (applied?.applied === false) setError(`${t('auth.failed')}：${applied.error ?? ''}`);
-              else setMessage(applied?.runtimeOnly === true ? t('auth.savedRuntime') : t('auth.oauthDone'));
+              if (applied?.applied === false) {
+                setError(`${t('auth.failed')}：${applied.error ?? ''}`);
+              } else {
+                setMessage(applied?.runtimeOnly === true ? t('auth.savedRuntime') : t('auth.oauthDone'));
+                beginSync();
+              }
               onChanged?.();
-              // 授权后插件会自动补一次探针，稍后再刷一次让状态/工具数跟上
-              setTimeout(() => { onChanged?.(); }, 3000);
             } else if (result?.status === 'failed' || result?.status === 'unknown') {
               setFlowState('failed');
               setFlowId('');
@@ -2676,8 +2731,12 @@ window.__ModuleLoader__.load({
               ? { kind: 'env', name: name.trim(), value }
               : { kind: 'header', header: header.trim() || 'Authorization', scheme: mode === 'bearer' ? scheme : '', value },
           });
-          if (result?.applied === false) setError(`${t('auth.failed')}：${result.error ?? ''}`);
-          else setMessage(result?.runtimeOnly === true ? t('auth.savedRuntime') : t('auth.savedPersisted'));
+          if (result?.applied === false) {
+            setError(`${t('auth.failed')}：${result.error ?? ''}`);
+          } else {
+            setMessage(result?.runtimeOnly === true ? t('auth.savedRuntime') : t('auth.savedPersisted'));
+            beginSync();
+          }
           setValue('');
           onChanged?.();
         } catch (err) {
@@ -2822,6 +2881,11 @@ window.__ModuleLoader__.load({
           auth.configured === true
             ? h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, disabled: busy, onClick: clear }, t('auth.clear'))
             : null),
+        syncing
+          ? h('span', { style: styles.syncRow },
+            h('span', { className: 'mcpmm-spinner' }),
+            t('auth.syncing'))
+          : null,
         scopeMismatch
           ? h('span', { style: styles.warn }, scopeMismatchText)
           : credentialRejected
@@ -3065,7 +3129,7 @@ window.__ModuleLoader__.load({
                     h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: startNote }, note !== '' ? t('note.edit') : t('note.add')))),
               h('div', { style: styles.rowDetailSection },
                 h('span', { style: styles.rowDetailLabel }, t('auth.title')),
-                h(AuthPanel, { t, server, onChanged: onAuthChanged })),
+                h(AuthPanel, { key: server.serverName, t, server, onChanged: onAuthChanged })),
               h('div', { style: styles.rowDetailSection },
                 h('span', { style: styles.rowDetailLabel }, t('toolsLabel')),
                 toolNames.length > 0

@@ -3,6 +3,14 @@
 本文件记录 `dsh-mcp-hub` 的变更。0.1.0 之前的历史请参见上游
 [`dsh-mcp-manager` CHANGELOG](https://github.com/gainaixiaobing/dsh-mcp-manager)。
 
+## 0.5.1
+
+- **授权后「执行中」状态**：OAuth 完成或手动保存凭据后，到工具真正拉回来之间
+  （重建连接 + 探针有几秒空档）显示转圈与「授权已应用，正在重连并拉取工具…」，
+  不会再看起来像卡住。
+- 同步完成判定以「工具数增加」为主信号（至少转 1.2 秒，避免一闪而过）；
+  6 秒仍无工具则停止转圈并提示稍后自动刷新 / 手动点「探针」。
+- `AuthPanel` 加 `key: server.serverName`，刷新后不再复用旧组件的同步状态。
 ## 0.5.0
 
 - **授权完成后自动回到 DSH**：回调页拿到 token 后 1 秒自动 `location.replace(origin)`

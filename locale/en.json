@@ -19,5 +19,7 @@
   "auth.oauthRestart": "Re-authorize in browser",
   "auth.oauthHintConfigured": "This credential works. If it is revoked or lacks scope, just authorize again in the browser.",
   "auth.scopeMismatch": "The authorization server issued scope={granted}, but this server requires scope={required}. Re-authorizing cannot fix that — the server side must allow it, or paste a token with the right scope via “Paste a token manually”.",
-  "auth.oauthHintBlocked": "Re-authorizing returns the same scope until the server changes its authorization config."
+  "auth.oauthHintBlocked": "Re-authorizing returns the same scope until the server changes its authorization config.",
+  "auth.syncing": "Credential applied — reconnecting and fetching tools…",
+  "auth.syncSlow": "Credential applied. The tool list is still syncing; it will refresh shortly. If it stays empty, run “Probe”."
 }
