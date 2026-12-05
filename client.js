@@ -113,6 +113,19 @@ window.__ModuleLoader__.load({
         hint: '凭据只保存在本机 0600 文件，不会写进 connections 记录或导出片段。',
         hintProfile: '该服务由 profile 静态定义：授权只在本次运行生效，重启后需重新配置。',
         inlineHint: '声明态配置里已有敏感字段（{keys}），保存后会覆盖本次运行的值。',
+        oauthTitle: '一键授权',
+        oauthHint: '点按钮会打开浏览器，在服务商页面同意后自动回来，不需要手工粘贴 token。',
+        oauthStart: '一键授权（浏览器）',
+        oauthStarting: '正在打开…',
+        oauthWaiting: '已打开浏览器，请完成授权后回到这里…',
+        oauthReopen: '重新打开授权页',
+        oauthCancel: '取消',
+        oauthDone: '授权成功，已自动应用。',
+        oauthFailed: '授权失败',
+        oauthCancelled: '已取消授权',
+        oauthExpires: '有效期至',
+        oauthUnsupported: '当前服务不是 HTTP 服务，不支持浏览器授权，请手动填写。',
+        manual: '手动填写 token',
       },
       tagHint: { category: '分类', vendor: '厂商' },
       panel: { label: 'MCP 中心', title: 'MCP 中心' },
@@ -431,6 +444,19 @@ window.__ModuleLoader__.load({
         hint: 'Stored only in a local 0600 file — never in connections records or exported snippets.',
         hintProfile: 'This server is declared in the profile: authorization applies to this run only.',
         inlineHint: 'The declared config already carries sensitive fields ({keys}); saving overrides them for this run.',
+        oauthTitle: 'One-click authorization',
+        oauthHint: 'Opens your browser and comes back here automatically once you approve — no copy-paste needed.',
+        oauthStart: 'Authorize in browser',
+        oauthStarting: 'Opening…',
+        oauthWaiting: 'Browser opened — finish the consent, then come back here…',
+        oauthReopen: 'Reopen authorization page',
+        oauthCancel: 'Cancel',
+        oauthDone: 'Authorized and applied.',
+        oauthFailed: 'Authorization failed',
+        oauthCancelled: 'Authorization cancelled',
+        oauthExpires: 'Expires',
+        oauthUnsupported: 'This server is not HTTP-based, so browser authorization is unavailable — paste a token manually.',
+        manual: 'Paste a token manually',
       },
       tagHint: { category: 'Category', vendor: 'Vendor' },
       panel: { label: 'MCP Hub', title: 'MCP Hub' },
@@ -925,6 +951,17 @@ window.__ModuleLoader__.load({
       resultPre: { fontFamily: FONT_MONO, fontSize: '12px', lineHeight: '18px', margin: '0', maxHeight: '340px', overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all' },
       notice: { display: 'flex', alignItems: 'flex-start', gap: '7px', padding: '8px 11px', borderRadius: '8px', fontSize: '12px', lineHeight: '18px', border: '1px solid transparent' },
       ok: { fontSize: '12px', lineHeight: '18px', color: 'var(--mcpmm-success)' },
+      oauthBox: {
+        display: 'flex', flexDirection: 'column', gap: '7px', padding: '10px 12px',
+        borderRadius: '10px', background: 'var(--dsw-alias-bg-layer-1, #f7f8fa)',
+        border: '1px solid var(--dsw-alias-border-l2, #e7e9ee)',
+      },
+      oauthTitle: { fontSize: '12.5px', fontWeight: '600', color: 'var(--dsw-alias-label-primary, #1b1d21)' },
+      manualBox: { borderRadius: '10px' },
+      manualSummary: {
+        cursor: 'pointer', fontSize: '12px', color: 'var(--dsw-alias-label-secondary, #61666b)',
+        userSelect: 'none', padding: '2px 0',
+      },
       badgeOk: {
         display: 'inline-flex', alignItems: 'center', gap: '5px', flex: '0 0 auto',
         padding: '2px 8px', borderRadius: '999px', fontFamily: FONT_MONO, fontSize: '11px',
@@ -2521,7 +2558,13 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = React.useState(false);
       const [message, setMessage] = React.useState('');
       const [error, setError] = React.useState('');
+      const [flowId, setFlowId] = React.useState('');
+      const [flowState, setFlowState] = React.useState('');
+      const [flowError, setFlowError] = React.useState('');
+      const [authorizeUrl, setAuthorizeUrl] = React.useState('');
       const isEnv = mode === 'env';
+      const canOauth = auth.oauthSupported === true;
+      const [manualOpen, setManualOpen] = React.useState(!canOauth && auth.configured !== true);
 
       function changeMode(next) {
         setMode(next);
@@ -2530,6 +2573,60 @@ window.__ModuleLoader__.load({
         if (next === 'bearer') { setHeader('Authorization'); setScheme('Bearer '); }
         else if (next === 'apiKey') { setHeader('X-Api-Key'); setScheme(''); }
       }
+
+      async function startOauth() {
+        setBusy(true);
+        setError('');
+        setFlowError('');
+        setMessage('');
+        try {
+          const result = await api.action('oauthStart', { server: server.serverName });
+          setFlowId(result?.flowId ?? '');
+          setAuthorizeUrl(result?.authorizeUrl ?? '');
+          setFlowState('pending');
+        } catch (err) {
+          setError(String(err?.message ?? err));
+          setFlowState('');
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      async function cancelOauth() {
+        const id = flowId;
+        setFlowState('');
+        setFlowId('');
+        setMessage(t('auth.oauthCancelled'));
+        if (id !== '') {
+          try { await api.action('oauthCancel', { flowId: id }); } catch { /* 已经结束 */ }
+        }
+      }
+
+      React.useEffect(() => {
+        if (flowState !== 'pending' || flowId === '') return undefined;
+        let alive = true;
+        const timer = setInterval(async () => {
+          try {
+            const result = await api.action('oauthStatus', { flowId });
+            if (!alive) return;
+            if (result?.status === 'done') {
+              setFlowState('done');
+              setFlowId('');
+              const applied = result.applied;
+              if (applied?.applied === false) setError(`${t('auth.failed')}：${applied.error ?? ''}`);
+              else setMessage(applied?.runtimeOnly === true ? t('auth.savedRuntime') : t('auth.oauthDone'));
+              onChanged?.();
+            } else if (result?.status === 'failed' || result?.status === 'unknown') {
+              setFlowState('failed');
+              setFlowId('');
+              setFlowError(result?.error ?? '');
+            }
+          } catch {
+            /* 轮询失败不打断，下一轮再试 */
+          }
+        }, 1200);
+        return () => { alive = false; clearInterval(timer); };
+      }, [flowState, flowId]);
 
       async function save() {
         if (value.trim() === '') { setError(t('auth.needValue')); return; }
@@ -2570,16 +2667,52 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const expiresText = (() => {
+        if (auth.kind !== 'oauth' || !auth.expiresAt) return '';
+        try {
+          return `${t('auth.oauthExpires')} ${new Date(auth.expiresAt).toLocaleString()}`;
+        } catch {
+          return '';
+        }
+      })();
       const statusText = auth.configured === true
-        ? `${t('auth.configured')} · ${auth.kind === 'env' ? auth.name : `${auth.header}${auth.scheme ? ` / ${auth.scheme.trim()}` : ''}`} · ${auth.masked}`
+        ? auth.kind === 'oauth'
+          ? `${t('auth.configured')} · OAuth${expiresText !== '' ? ` · ${expiresText}` : ''} · ${auth.masked}`
+          : `${t('auth.configured')} · ${auth.kind === 'env' ? auth.name : `${auth.header}${auth.scheme ? ` / ${auth.scheme.trim()}` : ''}`} · ${auth.masked}`
         : t('auth.notConfigured');
 
-      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '7px', flex: '1 1 320px', minWidth: '0' } },
-        h('div', { style: styles.inlineRow },
-          h('span', { style: auth.configured === true ? styles.badgeOk : styles.hint }, statusText),
-          auth.configured === true
-            ? h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, disabled: busy, onClick: clear }, t('auth.clear'))
-            : null),
+      const oauthBlock = canOauth
+        ? h('div', { style: styles.oauthBox },
+          h('div', { style: styles.inlineRow },
+            h('span', { style: styles.oauthTitle }, t('auth.oauthTitle')),
+            flowState === 'pending'
+              ? h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: cancelOauth }, t('auth.oauthCancel'))
+              : h('button', {
+                type: 'button',
+                className: 'mcpmm-btn',
+                style: styles.primaryButton,
+                disabled: busy || flowState === 'pending',
+                onClick: startOauth,
+              }, busy ? t('auth.oauthStarting') : t('auth.oauthStart'))),
+          flowState === 'pending'
+            ? h('div', { style: styles.inlineRow },
+              h('span', { style: styles.hint }, t('auth.oauthWaiting')),
+              authorizeUrl !== ''
+                ? h('a', { style: styles.link, href: authorizeUrl, target: '_blank', rel: 'noreferrer' }, t('auth.oauthReopen'))
+                : null)
+            : h('span', { style: styles.hint }, t('auth.oauthHint')),
+          flowError !== ''
+            ? h('span', { style: styles.error }, `${t('auth.oauthFailed')}：${flowError}`)
+            : null)
+        : h('span', { style: styles.hint }, t('auth.oauthUnsupported'));
+
+      const manualBlock = h('details', {
+        open: manualOpen,
+        onToggle: (event) => setManualOpen(event.currentTarget.open === true),
+        style: styles.manualBox,
+      },
+      h('summary', { style: styles.manualSummary }, t('auth.manual')),
+      h('div', { style: { display: 'flex', flexDirection: 'column', gap: '7px', paddingTop: '8px' } },
         h('div', { style: styles.inlineRow },
           h('select', {
             style: styles.select,
@@ -2629,7 +2762,16 @@ window.__ModuleLoader__.load({
         inline.length > 0
           ? h('span', { style: styles.hint }, t('auth.inlineHint').replace('{keys}', inline.join(', ')))
           : null,
-        h('span', { style: styles.hint }, server?.origin === 'profile' ? t('auth.hintProfile') : t('auth.hint')),
+        h('span', { style: styles.hint }, server?.origin === 'profile' ? t('auth.hintProfile') : t('auth.hint'))));
+
+      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px', flex: '1 1 320px', minWidth: '0' } },
+        h('div', { style: styles.inlineRow },
+          h('span', { style: auth.configured === true ? styles.badgeOk : styles.hint }, statusText),
+          auth.configured === true
+            ? h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, disabled: busy, onClick: clear }, t('auth.clear'))
+            : null),
+        oauthBlock,
+        manualBlock,
         error !== '' ? h('span', { style: styles.error }, error) : null,
         message !== '' ? h('span', { style: styles.ok }, message) : null);
     }

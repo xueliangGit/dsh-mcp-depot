@@ -65,7 +65,7 @@ DSH 里的 MCP 服务有三个来路，通常散落在三个互不相识的地�
 - 导入（扫 Claude Desktop、Cursor、Windsurf、VS Code、Cline、Zed、Continue，或直接贴 `mcpServers` JSON，先预览冲突）
 - 导出（patch YAML / `mcpServers` JSON / Markdown / 诊断报告）、静态体检、存储修复
 
-### 授权（手动）
+### 授权（一键 OAuth / 手动）
 
 服务需要 token / API Key 时，在行内「详情 → 授权」里填即可，不用改 `cordis.patch.yml`：
 
@@ -80,7 +80,22 @@ DSH 里的 MCP 服务有三个来路，通常散落在三个互不相识的地�
 - profile 静态行（例如手写在 patch 里的服务）：只能改本次运行的条目 `config`，重启失效——面板会明确提示。要长期生效请把 header 写回 patch，或把该服务改成受管接入
 - 「清除」会撤销注入：受管服务重新 provision 去掉 header，profile 行还原成注入前的原始 config（含 `${ENV}` 原文）
 
-> 不含 OAuth2 授权码 / PKCE 那种跳浏览器的流程——那需要注册 client 与本地回调端口，当前版本没做。
+#### 一键授权（OAuth 2.1 + PKCE）
+
+面向支持 OAuth 的 HTTP MCP 服务（Atlassian、GitHub、各类云 SaaS）：在「详情 → 授权」点 **一键授权（浏览器）**，插件会自动完成整套握手，浏览器里同意一次即可，不用手工找 token。
+
+1. 读服务端 `/.well-known/oauth-protected-resource`，拿到授权服务器；
+2. 读 `/.well-known/oauth-authorization-server`（或 OpenID 配置）；
+3. 按 RFC 7591 动态注册一个公共 client（`token_endpoint_auth_method: none`）；
+4. 生成 PKCE（S256）与 `state`，在 `127.0.0.1:0` 起一个只等回调的临时端口；
+5. 打开系统浏览器，回调页提示「可以关闭此页面」；
+6. 用授权码换 token（带 `resource`，RFC 8707），存进凭据库并立刻注入、重启连接。
+
+- 列表里显示「已配置 · OAuth · 有效期至 … · ••••abcd」，不会出现明文
+- token 快到期（剩余不足 90 秒）时，应用前会自动用 refresh_token 续期一次；续期失败只告警、不阻塞
+- 授权服务器不支持动态注册（没有 `registration_endpoint`）时，面板会提示改用「手动填写」
+- 不想自动弹浏览器可在插件配置里写 `openBrowser: false`，UI 里仍有「重新打开授权页」链接
+- 「手动填写 token」折叠在下面（Bearer / API Key 头 / stdio 环境变量），给不支持 OAuth 或想直接贴 token 的场景
 
 #### 面板 API 的两条通道
 

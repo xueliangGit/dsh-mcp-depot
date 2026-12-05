@@ -4,7 +4,8 @@ import test from 'node:test';
 import { normalizeCatalogEntry, extractEntries } from '../lib/catalog.js';
 import { autoTagsOf, decorateServers } from '../lib/inventory.js';
 import { normalizeMarket, normalizeRegistries, applyPrefsPatch, emptyPrefs } from '../lib/prefs.js';
-import { normalizeCredential, maskSecret, credentialView, CredentialStore } from '../lib/credentials.js';
+import { normalizeCredential, maskSecret, credentialView, credentialHeaders, CredentialStore } from '../lib/credentials.js';
+import * as oauth from '../lib/oauth.js';
 import { applyCredential } from '../lib/config.js';
 
 test('extractEntries 兼容三种目录形态', () => {
@@ -118,4 +119,101 @@ test('CredentialStore 往返：0600 落盘、读回、清除', async () => {
 
   await again.clear('demo');
   assert.equal(again.has('demo'), false);
+});
+
+test('OAuth：PKCE 与授权 URL 参数齐全', () => {
+  const { createPkce, buildAuthorizeUrl, resourceMetadataCandidates } = oauth;
+  const pkce = createPkce();
+  assert.ok(pkce.verifier.length >= 43);
+  assert.notEqual(pkce.challenge, pkce.verifier);
+  const url = new URL(buildAuthorizeUrl({
+    authorization_endpoint: 'https://auth.example.com/authorize',
+  }, {
+    clientId: 'cid',
+    redirectUri: 'http://127.0.0.1:1234/callback',
+    scope: 'read write',
+    state: 'st',
+    challenge: pkce.challenge,
+    resource: 'https://mcp.example.com/mcp',
+  }));
+  assert.equal(url.searchParams.get('response_type'), 'code');
+  assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(url.searchParams.get('scope'), 'read write');
+  assert.equal(url.searchParams.get('resource'), 'https://mcp.example.com/mcp');
+  assert.deepEqual(resourceMetadataCandidates('https://mcp.example.com/mcp'), [
+    'https://mcp.example.com/.well-known/oauth-protected-resource/mcp',
+    'https://mcp.example.com/.well-known/oauth-protected-resource',
+  ]);
+});
+
+test('OAuth 凭据：归一化、掩码、注入 Authorization、过期判定', async () => {
+  const credential = normalizeCredential({
+    kind: 'oauth',
+    accessToken: 'at-abcdefgh1234',
+    refreshToken: 'rt-1',
+    expiresAt: Date.now() + 60_000,
+    tokenEndpoint: 'https://auth.example.com/token',
+    clientId: 'cid',
+  });
+  assert.equal(credential.value, 'at-abcdefgh1234');
+  assert.equal(credential.tokenType, 'Bearer');
+  const view = credentialView(credential);
+  assert.equal(view.kind, 'oauth');
+  assert.ok(!JSON.stringify(view).includes('abcdefgh'));
+  assert.equal(view.refreshable, true);
+  assert.deepEqual(credentialHeaders(credential), { Authorization: 'Bearer at-abcdefgh1234' });
+  // 60s 后过期 → 提前 90s 就认为该续期
+  assert.equal(oauth.isExpiring(credential), true);
+  assert.equal(oauth.isExpiring({ ...credential, expiresAt: Date.now() + 600_000 }), false);
+
+  const config = applyCredential({ transport: 'streamable-http' }, credential);
+  assert.equal(config.headers.Authorization, 'Bearer at-abcdefgh1234');
+});
+
+test('OAuth：完整授权码 + PKCE 流程（本地 mock 授权服务器）', async () => {
+  const { createServer } = await import('node:http');
+  let challenge = '';
+  const mock = createServer(async (request, response) => {
+    const url = new URL(request.url, 'http://127.0.0.1');
+    const port = mock.address().port;
+    const json = (status, body) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    if (url.pathname === '/.well-known/oauth-protected-resource') return json(200, { authorization_servers: [`http://127.0.0.1:${port}`] });
+    if (url.pathname === '/.well-known/oauth-authorization-server') {
+      return json(200, {
+        authorization_endpoint: `http://127.0.0.1:${port}/authorize`,
+        token_endpoint: `http://127.0.0.1:${port}/token`,
+        registration_endpoint: `http://127.0.0.1:${port}/register`,
+        token_endpoint_auth_methods_supported: ['none'],
+      });
+    }
+    if (url.pathname === '/register') return json(201, { client_id: 'cid', token_endpoint_auth_method: 'none' });
+    if (url.pathname === '/authorize') {
+      challenge = url.searchParams.get('code_challenge') ?? '';
+      response.writeHead(302, { location: `${url.searchParams.get('redirect_uri')}?code=c1&state=${url.searchParams.get('state')}` }).end();
+      return;
+    }
+    if (url.pathname === '/token') {
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      const params = new URLSearchParams(body);
+      if (params.get('code') !== 'c1' || params.get('code_verifier') === null) return json(400, { error: 'invalid_grant' });
+      return json(200, { access_token: 'at-live', refresh_token: 'rt-live', expires_in: 120, token_type: 'Bearer' });
+    }
+    response.writeHead(404).end('no');
+  });
+  await new Promise((resolve) => mock.listen(0, '127.0.0.1', resolve));
+  try {
+    const port = mock.address().port;
+    const flow = await oauth.startAuthFlow({ serverUrl: `http://127.0.0.1:${port}/mcp` });
+    assert.ok(flow.authorizeUrl.includes('code_challenge_method=S256'));
+    const step = await fetch(flow.authorizeUrl, { redirect: 'manual' });
+    await fetch(step.headers.get('location'));
+    const tokens = await flow.result;
+    assert.equal(tokens.accessToken, 'at-live');
+    assert.equal(tokens.refreshToken, 'rt-live');
+    assert.notEqual(challenge, '');
+    assert.ok(tokens.expiresAt > Date.now());
+  } finally {
+    mock.close();
+  }
 });

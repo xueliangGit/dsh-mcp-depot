@@ -3,6 +3,20 @@
 本文件记录 `dsh-mcp-hub` 的变更。0.1.0 之前的历史请参见上游
 [`dsh-mcp-manager` CHANGELOG](https://github.com/gainaixiaobing/dsh-mcp-manager)。
 
+## 0.4.0
+
+### 一键 OAuth 授权
+
+- 新增 `lib/oauth.js`：按 MCP 规范实现授权码 + PKCE——资源/授权服务器元数据发现、RFC 7591 动态客户端注册、
+  S256 PKCE、`127.0.0.1` 回环回调、`resource` 参数、token 交换与 refresh。
+- 新增 API `oauthStart / oauthStatus / oauthCancel`（Web 通道与对话同源），面板每 1.2 秒轮询进度。
+- 授权面板重做：主按钮「一键授权（浏览器）」+ 等待态「重新打开授权页 / 取消」，
+  手动填写折叠成「手动填写 token」——两种方式并存，都能用。
+- 凭据库支持 `kind: 'oauth'`：存 access/refresh token、过期时间与端点，视图只暴露掩码；
+  过期前 90 秒自动续期。
+- 新增配置 `openBrowser`（默认 `true`），无 GUI 环境可关掉自动弹窗。
+- 测试 12 → 15 个，含一个本地 mock 授权服务器的端到端授权码流程。
+
 ## 0.3.1
 
 - 修复桌面端「管理 API 不可用」：桌面只在 Host ready 时**收集一次** index 注入表，

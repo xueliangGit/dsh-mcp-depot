@@ -2,5 +2,18 @@
   "meta": {
     "title": "MCP 中心",
     "description": "一个侧栏入口统一管理本机全部 MCP 服务：自定义接入、面板新增与市场安装同表显示，支持来源徽章、标签筛选、探针与工具试用，并可自助添加 MCP 市场目录源。"
-  }
+  },
+  "auth.oauthTitle": "一键授权",
+  "auth.oauthHint": "点按钮会打开浏览器，在服务商页面同意后自动回来，不需要手工粘贴 token。",
+  "auth.oauthStart": "一键授权（浏览器）",
+  "auth.oauthStarting": "正在打开…",
+  "auth.oauthWaiting": "已打开浏览器，请完成授权后回到这里…",
+  "auth.oauthReopen": "重新打开授权页",
+  "auth.oauthCancel": "取消",
+  "auth.oauthDone": "授权成功，已自动应用。",
+  "auth.oauthFailed": "授权失败",
+  "auth.oauthCancelled": "已取消授权",
+  "auth.oauthExpires": "有效期至",
+  "auth.oauthUnsupported": "当前服务不是 HTTP 服务，不支持浏览器授权，请手动填写。",
+  "auth.manual": "手动填写 token"
 }

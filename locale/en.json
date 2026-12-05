@@ -2,5 +2,18 @@
   "meta": {
     "title": "MCP Hub",
     "description": "One sidebar entry for every MCP server on this machine: hand-configured, panel-added and market-installed servers in one list, with source badges, tag filters, probes, tool trials and self-service market catalogs."
-  }
+  },
+  "auth.oauthTitle": "One-click authorization",
+  "auth.oauthHint": "Opens your browser; after you approve, it comes back here automatically. No copy-paste needed.",
+  "auth.oauthStart": "Authorize in browser",
+  "auth.oauthStarting": "Opening…",
+  "auth.oauthWaiting": "Browser opened — finish the consent, then come back here…",
+  "auth.oauthReopen": "Reopen authorization page",
+  "auth.oauthCancel": "Cancel",
+  "auth.oauthDone": "Authorized and applied.",
+  "auth.oauthFailed": "Authorization failed",
+  "auth.oauthCancelled": "Authorization cancelled",
+  "auth.oauthExpires": "Expires",
+  "auth.oauthUnsupported": "This server is not HTTP-based, so browser authorization is unavailable — paste a token manually.",
+  "auth.manual": "Paste a token manually"
 }
