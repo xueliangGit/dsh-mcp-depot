@@ -2610,7 +2610,11 @@ window.__ModuleLoader__.load({
         setFlowError('');
         setMessage('');
         try {
-          const result = await api.action('oauthStart', { server: server.serverName });
+          const result = await api.action('oauthStart', {
+            server: server.serverName,
+            // 回调页据此自动跳回 DSH，省掉「切回应用」这一步
+            origin: window.location.origin,
+          });
           setFlowId(result?.flowId ?? '');
           setAuthorizeUrl(result?.authorizeUrl ?? '');
           setFlowState('pending');

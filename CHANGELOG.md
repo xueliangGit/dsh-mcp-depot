@@ -3,6 +3,14 @@
 本文件记录 `dsh-mcp-hub` 的变更。0.1.0 之前的历史请参见上游
 [`dsh-mcp-manager` CHANGELOG](https://github.com/gainaixiaobing/dsh-mcp-manager)。
 
+## 0.5.0
+
+- **授权完成后自动回到 DSH**：回调页拿到 token 后 1 秒自动 `location.replace(origin)`
+  跳回 MCP 中心，并尝试关掉标签页；桌面端同时用 `open -a "DeepSeek Harness"`
+  把应用窗口拉到前台，省掉手动切回的一步。
+- 新增配置 `focusAppOnAuth`（默认 `true`）与 `appName`（默认 `DeepSeek Harness`）。
+- `oauthStart` 接受 `origin` 参数（仅允许 http/https，长度截断 300），由前端
+  `window.location.origin` 自动带上。
 ## 0.4.2
 
 - **把 401 的原因讲清楚**：授权完成后记录「授权服务器实际签发的 scope」与「资源端在

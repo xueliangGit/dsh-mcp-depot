@@ -88,13 +88,15 @@ DSH 里的 MCP 服务有三个来路，通常散落在三个互不相识的地�
 2. 读 `/.well-known/oauth-authorization-server`（或 OpenID 配置）；
 3. 按 RFC 7591 动态注册一个公共 client（`token_endpoint_auth_method: none`）；
 4. 生成 PKCE（S256）与 `state`，在 `127.0.0.1:0` 起一个只等回调的临时端口；
-5. 打开系统浏览器，回调页提示「可以关闭此页面」；
+5. 打开系统浏览器；同意后回调页会**自动跳回 DSH**（1 秒）并尝试关掉标签页，同时把 DSH 应用窗口拉到前台——正常情况下不用手动切回来；
 6. 用授权码换 token（带 `resource`，RFC 8707），存进凭据库并立刻注入、重启连接。
 
 - 列表里显示「已配置 · OAuth · 有效期至 … · ••••abcd」，不会出现明文
 - token 快到期（剩余不足 90 秒）时，应用前会自动用 refresh_token 续期一次；续期失败只告警、不阻塞
 - 授权服务器不支持动态注册（没有 `registration_endpoint`）时，面板会提示改用「手动填写」
 - 不想自动弹浏览器可在插件配置里写 `openBrowser: false`，UI 里仍有「重新打开授权页」链接
+- 不想让插件唤起 DSH 窗口可写 `focusAppOnAuth: false`；自定义应用名用 `appName: <名字>`（默认 `DeepSeek Harness`）
+- 授权服务器如果无视请求的 scope、固定签发应用默认 scope（例如某些网关 只发 `auth_all` 而端点要求 `mcp`），面板会把两边的 scope 都摆出来并说明「重签无用」
 - 「手动填写 token」折叠在下面（Bearer / API Key 头 / stdio 环境变量），给不支持 OAuth 或想直接贴 token 的场景
 
 #### 面板 API 的两条通道

@@ -10,6 +10,10 @@
         webApi: true
         # 工具清单里是否附带工具描述（false 可让列表更精简）。
         includeDescriptions: true
+        # 授权完成后是否把 DSH 应用窗口拉回前台（默认 true；桌面端可省掉「切回应用」）。
+        # focusAppOnAuth: true
+        # 自定义要唤起的应用名（默认 "DeepSeek Harness"）。
+        # appName: DeepSeek Harness
         # 市场目录地址（数组）。留空则只用内置默认源；填入后覆盖默认源。
         # registryUrls:
         #   - https://cdn.jsdelivr.net/gh/duhu2000/dsh-mcp-connector-registry@main/catalog.json
