@@ -274,12 +274,21 @@ npm test        # node --test test/*.test.mjs
 ## 安装
 
 ```bash
-dsh plugin --profile desktop add /path/to/dsh-mcp-hub   # 本地目录
+# npm（推荐）
+dsh plugin --profile desktop add @xueliangGit/dsh-mcp-hub
+
+# GitHub 源码
+dsh plugin --profile desktop add github:xueliangGit/dsh-mcp-hub
+
+# 本地目录（开发）
+dsh plugin --profile desktop add /path/to/dsh-mcp-hub
 ```
 
-或在 profile 的 `package.json` 里加 `"dsh-mcp-hub": "link:/path/to/dsh-mcp-hub"`，
-并把 `dsh-mcp-hub` 放进 `dsh.profile.bundles`。
+或在 profile 的 `package.json` 里加 `"@xueliangGit/dsh-mcp-hub": "^0.6.0"`，
+并把 `@xueliangGit/dsh-mcp-hub` 放进 `dsh.profile.bundles`。
 
+> 需要 DSH `>=0.2.1-rc.1 <0.3.0-0`。
+>
 > 与 `dsh-mcp-manager` 的对话工具名相同（`mcp_manager_*`），二者请勿同时启用。
 
 ## 目录结构
