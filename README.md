@@ -38,8 +38,8 @@ DSH 里的 MCP 服务有三个来路，通常散落在三个互不相识的地�
 │ │ ● 6 已连接  ● 0 停用  ● 0 无工具  ● 0 失败  ● 0 待生效           │ │
 │ │                              [全部探测]  成功率 92%  [自动探测 ○] │ │
 │ └───────────────────────────────────────────────────────────────────┘ │
-│ [🔍 搜索服务]  [全部|自定义|面板新增|市场]        [按应用|平铺] [+新增][导入][导出] │
-│ 标签 [#内网 1] [#测试 1]          应用 [全部应用] [高德地图 2]        │
+│ [🔍 搜索服务]  [全部|自定义|面板新增|市场]   视图 [按域名|按标签|平铺] [+新增][导入][导出] │
+│ 标签 [#内网 1] [#测试 1] [🏢畅捷通 2] [🌐chanjet.com 2]                │
 │ ┌ 服务 ──────────────────────────────── 状态 ──────── 操作 ─────────┐ │
 │ │ ☆ codegraph  自定义  mcp__codegraph__*  10 个工具      ● 已连接  ⏻ │ │
 │ │   stdio · 24 个工具 · 3.1k tokens · #内网  #测试        [探针][编辑][删除] │
@@ -58,14 +58,70 @@ DSH 里的 MCP 服务有三个来路，通常散落在三个互不相识的地�
 ### 清单（统一视图）
 
 - 三种来源同表显示，行内徽章区分；顶部可按 **来源** / **状态** / **标签** 过滤，支持多标签 AND 与关键词搜索
-- 三种视图：**按域名**（按连接地址的可注册域名自动归组，插件不内置任何产品表）、**按标签**（多维度列组：用户标签 + 由域名自动派生的标签）、**平铺**
-- **域名归属**：拿连接地址的域名在线查「这域名是谁的」——注册局 RDAP 优先（直连 Verisign / PIR / Identity Digital 等，常见 TLD 带内置地址表，其余走 IANA bootstrap），`.cn` 等无 RDAP 的后缀回落 CNNIC WHOIS；持有者被隐私保护时（`.com` 的常态）最后读一次 TLS 证书的 `O=`。查到就自动打 `owner:<公司名>` 标签，查不到就只留 `domain:<域名>`，**不猜**。注册商单独记在 `app.registrar`（回答「挂在哪家服务商」），不拿来冒充持有者——`.com` 大厂的 registrant 普遍被隐私保护，而 registrar 常是同一家代理（`MarkMonitor`），顶替会把一堆公司标成同一个名字。`owner:` 参与「按标签」分组（🏢），目录里人工核过的 `vendor:`（🏷️）则只当行内元信息
+- 三种视图：**按域名**（按连接地址的可注册域名自动归组，插件不内置任何产品表）、**按标签**（多维度列组：用户标签 + 由域名派生的域名标签 + 查到的归属公司）、**平铺**
+- **域名归属**：按连接地址的域名在线查「这域名是谁的」，查到就自动打 `owner:<公司名>` 标签，并能按公司分组；持有者（`owner`）和注册商（`registrar`）分开记，不拿代理注册商冒充持有者。数据源、能查到什么、查不到时怎么办见下文 [域名归属](#域名归属这域名是谁的)
 - 标签筛选是交叉的（与），且每个标签旁的数字是**分面计数**：显示「在当前其它筛选下再加它还剩几个」，选中过的显示自身总数保持稳定
 - 启停 / 编辑 / 删除、握手探针（真实 `initialize` + `tools/list`，含延迟、协议版本、工具数、stderr、错误码与 20 次历史）
 - 工具中心与在线试用（走 `ctx.tools.execute` 的 guard，先 `dryRun` 校验参数）
 - Token 账本（每个服务的工具 schema 占多少上下文）、接入片段（DSH patch / Cursor / VS Code / Claude Code / Codex）
 - 导入（扫 Claude Desktop、Cursor、Windsurf、VS Code、Cline、Zed、Continue，或直接贴 `mcpServers` JSON，先预览冲突）
 - 导出（patch YAML / `mcpServers` JSON / Markdown / 诊断报告）、静态体检、存储修复
+
+### 域名归属（这域名是谁的）
+
+连接地址里的可注册域名会在线查一次「这域名归谁」，查到就打 `owner:<公司名>` 标签。
+不内置任何公司名表——查的是注册局的公开数据，不是我们的猜测。
+
+三个来源按顺序互补，前一个答不上来才问下一个：
+
+| 顺序 | 来源 | 覆盖 |
+| --- | --- | --- |
+| 1 | 注册局 RDAP | 直连 Verisign（`.com`/`.net`）、PIR（`.org`）、Identity Digital（`.io`/`.ai`）等；表里没有的 TLD 按 IANA bootstrap 现取 |
+| 2 | 注册局 WHOIS | 配了服务器的后缀才走：`.cn`（CNNIC）、`.io`、`.co`、`.me`。RDAP 已经答上来就不必问 |
+| 3 | TLS 证书 | 前两步都拿不到持有者时，读对端证书的 `O=`——服务端自己声明的运营主体 |
+
+单次查询 8 秒超时，失败即放弃，绝不抛错打断清单；首次遇到没内置地址的 TLD 还要现取
+一次 IANA bootstrap（单独给 20 秒，之后常驻内存）。不走 `rdap.org` 这类聚合站：
+它对非浏览器 UA 直接返回 403。
+
+**持有者和注册商不是一回事，绝不混用**：
+
+| 字段 | 回答的问题 | 例子 |
+| --- | --- | --- |
+| `owner` | 这域名归谁 | `畅捷通信息技术股份有限公司`、`Microsoft` |
+| `registrar` | 挂在哪家注册商 | `MarkMonitor`、`Alibaba Cloud Computing` |
+
+`.com` 大厂的 registrant 普遍被隐私保护，registrar 却常是同一家代理——
+`microsoft.com`、`github.com`、`openai.com` 全是 `MarkMonitor`。
+拿它顶替持有者，会把一堆不相干的公司标成同一家，比不标更糟，所以宁可留空。
+
+**查不到就不猜**，只留 `domain:<域名>`。以下一律当没查到：
+
+- 隐私占位与隐私代理：`REDACTED FOR PRIVACY`、`Data Redacted`、`DNStination` 这类
+- 泛称：`Domain Administrator`、`Registrant`
+- 代理生成的随机串：`f7b925f02a61…-DONUTS`
+- 通配符证书，或证书里把域名填进 `O`：`O=*.chanjet.com`、`O=github.com`
+
+实测（2026-12）：
+
+| 域名 | owner | registrar |
+| --- | --- | --- |
+| `chanjet.com.cn` | 畅捷通信息技术股份有限公司 | 阿里云计算有限公司 |
+| `aliyuncs.com` | Alibaba Technology（证书） | — |
+| `microsoft.com` | Microsoft（证书） | MarkMonitor |
+| `chanjet.com` | 查不到（通配符证书） | Alibaba Cloud Computing |
+| `github.com` | 查不到（证书 O 是域名） | MarkMonitor |
+
+标签与分组：
+
+- `owner:<公司名>` 参与「按标签」视图分组，图标 🏢——同一家公司的多个域名自动并到一组
+- 目录里人工核过的 `vendor:<厂商>`（🏷️）只当行内 chip，不参与分组；两者共存、互不覆盖
+- 「按域名」分组卡的副标题优先显示持有者，鼠标悬停显示注册商
+
+查询是**只读**的：不碰凭据、不写盘，结果只留在进程内存（最多 256 条）。
+面板每 15 秒轮询一次，顺手把没查过的域名丢到后台——所以新服务第一次出现时只有
+`domain:`，下一轮才有 `owner:`，渲染不会等网络。查不到的域名 6 小时内不重试
+（注册信息不会几分钟就变）。不想要这个行为写 `domainLookup: false`。
 
 ### 授权（一键 OAuth / 手动）
 
@@ -185,7 +241,7 @@ ctx.slots.inject('main', () => ctx.slots.register({
         # credentialsPath: /abs/path/credentials.json
         # catalogPath: /abs/path/catalog-cache.json
         autoRefresh: true          # OAuth 令牌到期前自动续期（定时器 + 面板 + 调用工具前）
-        domainLookup: true         # 按域名在线查归属（注册局 RDAP / WHOIS），给服务打厂商标签
+        domainLookup: true         # 按域名在线查归属（RDAP / WHOIS / 证书），打 owner: 标签
 ```
 
 ## 数据与安全
@@ -212,8 +268,8 @@ npm test        # node --test test/*.test.mjs
 凭据新鲜度判定、令牌自动续期的去重/退避、「启动扫描把过期令牌换新并重新注入连接」的端到端用例，
 「服务可连但工具未注册时以探针实测工具数为准」「profile 静态行启动补注入凭据」「DNS 不可达分类」、
 「续期带 resource/scope」「401 强制续期后重试」「注入后等运行配置生效再探测」三个时序用例，
-以及域名归属的 RDAP/WHOIS 解析、隐私占位与泛称过滤、「只有注册商时不冒充持有者」、
-内置 TLD 表优先于慢速 bootstrap、查询结果缓存与失败不抛错。
+以及域名归属的 RDAP / WHOIS / 证书 subject 解析、隐私占位与泛称过滤、「只有注册商时不冒充持有者」、
+内置 TLD 表优先于慢速 bootstrap、查询结果缓存与失败不抛错、归属标签按公司分组。
 
 ## 安装
 
@@ -232,7 +288,7 @@ dsh plugin --profile desktop add /path/to/dsh-mcp-hub   # 本地目录
 lib/index.js       插件入口、业务编排、市场方法
 lib/inventory.js   loader 条目 → 统一清单（origin / 自动标签）、标签分面计数
 lib/apps.js        按域名 / 前缀归组、按标签分组
-lib/domain-lookup.js 域名归属（RDAP / WHOIS 解析与在线查询缓存）
+lib/domain-lookup.js 域名归属查询（RDAP / WHOIS / 证书 + 缓存）
 lib/catalog.js     市场目录拉取、规范化、缓存
 lib/registry-defaults.js 内置目录源
 lib/prefs.js       收藏/标签/备注/探针历史/市场溯源/目录源
