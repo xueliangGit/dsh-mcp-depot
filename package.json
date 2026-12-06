@@ -1,5 +1,5 @@
 {
-  "name": "@xuelianggit/dsh-mcp-hub",
+  "name": "dsh-mcp-depot",
   "version": "0.6.0",
   "private": false,
   "description": "MCP 中心：一个侧栏入口统一管理本机全部 MCP 服务（profile 静态行、面板新增、市场安装同表显示），支持来源徽章、标签筛选、自助 MCP 市场与自定义接入。基于 gainaixiaobing/dsh-mcp-manager (MIT) 扩展。",
@@ -52,11 +52,11 @@
   "author": "xueliangGit",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/xueliangGit/dsh-mcp-hub.git"
+    "url": "git+https://github.com/xueliangGit/dsh-mcp-depot.git"
   },
-  "homepage": "https://github.com/xueliangGit/dsh-mcp-hub#readme",
+  "homepage": "https://github.com/xueliangGit/dsh-mcp-depot#readme",
   "bugs": {
-    "url": "https://github.com/xueliangGit/dsh-mcp-hub/issues"
+    "url": "https://github.com/xueliangGit/dsh-mcp-depot/issues"
   },
   "contributors": [
     "gainaixiaobing (upstream dsh-mcp-manager)"

@@ -1,5 +1,5 @@
 /**
- * dsh-mcp-hub —— Web UI 半区。
+ * dsh-mcp-depot —— Web UI 半区。
  *
  * 在左侧栏新增「MCP 中心」入口（sidebar.panellist + main），页面内两个 tab：
  *   清单：统一来源视图（自定义 / 面板新增 / 市场）+ 来源筛选 + 标签多选筛选；
@@ -21,7 +21,7 @@
  * 只 require('react')，其它依赖全部来自宿主主题变量；无构建步骤。
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-mcp-hub',
+  id: 'dsh-mcp-depot',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
@@ -79,7 +79,7 @@ window.__ModuleLoader__.load({
       loading: '读取中…',
       empty: '当前没有匹配的 MCP 服务。',
       emptyFiltered: '没有符合当前筛选的服务。',
-      errorApi: '管理 API 不可用，请确认 dsh-mcp-hub 已启用且 webApi 为 true。',
+      errorApi: '管理 API 不可用，请确认 dsh-mcp-depot 已启用且 webApi 为 true。',
       reloadPage: '重新加载页面',
       column: { server: '服务', status: '状态', transport: '传输', tools: '工具', actions: '操作' },
       status: {
@@ -448,7 +448,7 @@ window.__ModuleLoader__.load({
       loading: 'Loading…',
       empty: 'No matching MCP server.',
       emptyFiltered: 'No servers match the current filters.',
-      errorApi: 'Management API unavailable. Check that dsh-mcp-hub is enabled and webApi is true.',
+      errorApi: 'Management API unavailable. Check that dsh-mcp-depot is enabled and webApi is true.',
       reloadPage: 'Reload page',
       column: { server: 'Server', status: 'Status', transport: 'Transport', tools: 'Tools', actions: 'Actions' },
       status: {
@@ -4411,7 +4411,7 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         const flatZh = flattenDictionary(zh);
         const flatEn = flattenDictionary(en);
-        ctx.effect(() => ctx.locale.register(NS, { zh: flatZh, en: flatEn }), 'dsh-mcp-hub: dictionaries');
+        ctx.effect(() => ctx.locale.register(NS, { zh: flatZh, en: flatEn }), 'dsh-mcp-depot: dictionaries');
         const t = ctx.locale.bind(NS);
         const Section = (props) => h(McpManagerSection, { ...props, t: props?.t ?? t });
         ctx.slots.inject('settings.section', () => ctx.slots.register({

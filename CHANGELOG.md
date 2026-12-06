@@ -1,6 +1,6 @@
 # Changelog
 
-本文件记录 `dsh-mcp-hub` 的变更。0.1.0 之前的历史请参见上游
+本文件记录 `dsh-mcp-depot`（原名 `dsh-mcp-hub`）的变更。0.1.0 之前的历史请参见上游
 [`dsh-mcp-manager` CHANGELOG](https://github.com/gainaixiaobing/dsh-mcp-manager)。
 
 ## 未发布
@@ -18,6 +18,11 @@
   查询结果常驻内存，缺失的在 `snapshot()` 后后台补，不阻塞面板渲染；`domainLookup: false` 可整体关掉。
 
 ## 0.6.0
+
+- **改名为 `dsh-mcp-depot`**：原名 `dsh-mcp-hub` 在 npm 上已被他人占用，
+  换用未被占用的 `dsh-mcp-depot`。npm 包名、插件 id（`cordis.patch.yml` 的 `name`）、
+  客户端 id 一并改名——DSH 按 `name` 匹配 loader 条目，三者必须一致。
+  旧名在 npm 上仍可安装到 0.5.2。
 
 - **修「按标签」视图里同一个服务出现两次**：市场安装会把目录里的 `category` / `vendor`
   写成自动标签（`category:调研分析`、`vendor:CaziMedia（独立服务）`），而标签视图是

@@ -1,10 +1,10 @@
-# dsh-mcp-hub 插件（DSH Bundle patch）
+# dsh-mcp-depot 插件（DSH Bundle patch）
 # 作为 bundle 被合入 profile 时，自动插入本插件行。
 # 统一管理「本机已接入」的 MCP 服务（@deepseek-ai/dsh-mcp-client 条目），
 # 并提供自助 MCP 市场（可配置 registry 目录）与自定义接入。
 - insert:
     - id: mcp-hub
-      name: 'dsh-mcp-hub'
+      name: 'dsh-mcp-depot'
       config:
         # 是否挂载同源 HTTP API（/mcp-manager/api），供面板使用。
         webApi: true

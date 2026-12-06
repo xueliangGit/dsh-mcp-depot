@@ -1,4 +1,4 @@
-# dsh-mcp-hub
+# dsh-mcp-depot
 
 **MCP 中心** —— 一个左侧栏入口，统一管理本机 *全部* MCP 服务；并内置一个**可以自己加目录源**的 MCP 市场。
 
@@ -17,7 +17,7 @@ DSH 里的 MCP 服务有三个来路，通常散落在三个互不相识的地�
 
 于是出现「连接器显示 0 个 MCP」这种局面——不是 bug，是**统计口径**：它只数自己装的。
 
-`dsh-mcp-hub` 的口径只有一条：**`ctx.loader.entries()` 里所有 `@deepseek-ai/dsh-mcp-client` 条目**。
+`dsh-mcp-depot` 的口径只有一条：**`ctx.loader.entries()` 里所有 `@deepseek-ai/dsh-mcp-client` 条目**。
 所以自定义的、面板加的、市场装的，天然在同一张表里，并各带一枚来源徽章：
 
 - `自定义` —— profile 静态声明（改动只对本次运行生效，持久化请导出 patch）
@@ -230,7 +230,7 @@ ctx.slots.inject('main', () => ctx.slots.register({
 ```yaml
 - insert:
     - id: mcp-hub
-      name: 'dsh-mcp-hub'
+      name: 'dsh-mcp-depot'
       config:
         webApi: true              # 面板用的同源 HTTP API（见下）
         includeDescriptions: true # 工具清单是否带描述
@@ -275,17 +275,17 @@ npm test        # node --test test/*.test.mjs
 
 ```bash
 # npm（推荐）
-dsh plugin --profile desktop add @xuelianggit/dsh-mcp-hub
+dsh plugin --profile desktop add dsh-mcp-depot
 
 # GitHub 源码
-dsh plugin --profile desktop add github:xueliangGit/dsh-mcp-hub
+dsh plugin --profile desktop add github:xueliangGit/dsh-mcp-depot
 
 # 本地目录（开发）
-dsh plugin --profile desktop add /path/to/dsh-mcp-hub
+dsh plugin --profile desktop add /path/to/dsh-mcp-depot
 ```
 
-或在 profile 的 `package.json` 里加 `"@xuelianggit/dsh-mcp-hub": "^0.6.0"`，
-并把 `@xuelianggit/dsh-mcp-hub` 放进 `dsh.profile.bundles`。
+或在 profile 的 `package.json` 里加 `"dsh-mcp-depot": "^0.6.0"`，
+并把 `dsh-mcp-depot` 放进 `dsh.profile.bundles`。
 
 > 需要 DSH `>=0.2.1-rc.1 <0.3.0-0`。
 >
