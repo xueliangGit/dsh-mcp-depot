@@ -5,6 +5,18 @@
 
 ## 未发布
 
+## 0.7.0
+
+- **对话工具统一改名为 `mcp_depot_*`**：此前沿用社区版 `gainaixiaobing/dsh-mcp-manager` 的
+  `mcp_manager_*` 命名（市场的两个是 `mcp_hub_market_*`），两个插件同时装会撞工具名。
+  现在 21 个工具全部叫 `mcp_depot_*`（`mcp_depot_list`、`mcp_depot_probe`、
+  `mcp_depot_market_install`…），与社区版不再冲突，可以同时安装。
+  **这是破坏性变更**：升级后旧的 `mcp_manager_*` 工具名消失，依赖它们的提示词/脚本要改。
+  面板与偏好存储不受影响（工具名从不落盘）。
+- README 的版本要求与插件关系说明改写成面向使用者的说法：版本范围为什么是硬的
+  （用了 `ctx.loader.entries()` 等内部能力，0.3.0 后可能要改）、
+  版本不匹配时 DSH 在安装阶段就拒绝，以及本插件与官方版/社区版各自是否冲突。
+
 - **按域名查归属，自动出归属标签**：连接地址里的域名在线查一次「这域名是谁的」，
   查到持有者就打 `owner:<公司名>`（`lib/domain-lookup.js`）。数据源按顺序互补：
   注册局 RDAP 直连（`.com`/`.net` → Verisign，`.org` → PIR，`.io`/`.ai` → Identity Digital，

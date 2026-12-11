@@ -12,6 +12,30 @@ import { normalizeMarket, normalizeRegistries, applyPrefsPatch, emptyPrefs } fro
 import { normalizeCredential, maskSecret, credentialView, credentialHeaders, CredentialStore } from '../lib/credentials.js';
 import * as oauth from '../lib/oauth.js';
 import { applyCredential } from '../lib/config.js';
+import { registerTools } from '../lib/tools.js';
+
+test('对话工具名统一用 mcp_depot_ 前缀，不再与社区版 mcp_manager_* 撞名', () => {
+  const registered = [];
+  const ctx = {
+    tools: { register: (definition) => { registered.push(definition.name); return () => {}; } },
+    effect: (fn) => fn(),
+  };
+  registerTools(ctx, { /* 工具注册阶段不碰 manager */ });
+
+  assert.ok(registered.length > 15, `应注册一批工具，实际 ${registered.length}`);
+  for (const name of registered) {
+    assert.ok(name.startsWith('mcp_depot_'), `工具名应以 mcp_depot_ 开头：${name}`);
+    assert.ok(!name.startsWith('mcp_manager_'), `不该再出现旧前缀：${name}`);
+  }
+  // 关键工具一个都不能少（改名是破坏性变更，得盯着）
+  for (const expected of [
+    'mcp_depot_list', 'mcp_depot_probe', 'mcp_depot_add', 'mcp_depot_remove',
+    'mcp_depot_set_enabled', 'mcp_depot_scan', 'mcp_depot_import', 'mcp_depot_export',
+    'mcp_depot_market_list', 'mcp_depot_market_install',
+  ]) {
+    assert.ok(registered.includes(expected), `缺少工具 ${expected}`);
+  }
+});
 
 test('extractEntries 兼容三种目录形态', () => {
   assert.equal(extractEntries({ connectors: [{ id: 'a' }] }).length, 1);

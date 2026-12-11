@@ -284,12 +284,25 @@ dsh plugin --profile desktop add github:xueliangGit/dsh-mcp-depot
 dsh plugin --profile desktop add /path/to/dsh-mcp-depot
 ```
 
-或在 profile 的 `package.json` 里加 `"dsh-mcp-depot": "^0.6.0"`，
+或在 profile 的 `package.json` 里加 `"dsh-mcp-depot": "^0.7.0"`，
 并把 `dsh-mcp-depot` 放进 `dsh.profile.bundles`。
 
-> 需要 DSH `>=0.2.1-rc.1 <0.3.0-0`。
->
-> 与 `dsh-mcp-manager` 的对话工具名相同（`mcp_manager_*`），二者请勿同时启用。
+### 版本要求
+
+需要 **DSH 0.2.x**（`>=0.2.1-rc.1 <0.3.0-0`）。这个范围是硬性的：本插件用了
+`ctx.loader.entries()`、`ctx.tools.register()`、`ctx.locale`、`ctx.slots` 等内部能力，
+0.3.0 之后这些接口可能变化，届时需要升级本插件。
+
+版本不匹配时 DSH 会在**安装阶段**就拒绝并提示，而不是装完再报错。
+
+### 与其它 MCP 管理插件的关系
+
+本插件的对话工具统一叫 `mcp_depot_*`（`mcp_depot_list`、`mcp_depot_probe`…），
+**不与社区版 `gainaixiaobing/dsh-mcp-manager` 的 `mcp_manager_*` 撞名**，
+两者可以同时安装（功能会重叠，但不会启动报错）。
+
+官方版 `@deepseek-ai/dsh-mcp-manager` 只提供 `ctx.mcpManager` 服务、不注册对话工具，
+与本插件也不冲突。
 
 ## 目录结构
 
@@ -308,7 +321,7 @@ lib/oauth.js       OAuth 2.1 + PKCE（动态注册 / 刷新）
 lib/refresh.js     令牌自动续期调度
 lib/credentials.js 凭据新鲜度判定
 lib/web.js         同源 HTTP API（含 market* 动作）
-lib/tools.js       对话工具 mcp_manager_* / mcp_hub_market_*
+lib/tools.js       对话工具 mcp_depot_*
 client.js          面板（React，无构建，window.__ModuleLoader__）
 ```
 
