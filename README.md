@@ -130,7 +130,7 @@ DSH 里的 MCP 服务有三个来路，通常散落在三个互不相识的地�
 | API Key 头 | `X-Api-Key: <key>` 之类 | `headers`（streamable-http） |
 | 环境变量 | 本地 stdio 进程读的环境变量 | `env`（stdio） |
 
-- 凭据存在 `<DSH_HOME>/mcp-hub/credentials-<profile>.json`（目录 `0700`、文件 `0600`），**不写进** `connections-*.json`，也不会出现在导出片段里；列表与对话里只显示 `••••••abcd`
+- 凭据存在 `<DSH_HOME>/mcp-depot/credentials-<profile>.json`（目录 `0700`、文件 `0600`），**不写进** `connections-*.json`，也不会出现在导出片段里；列表与对话里只显示 `••••••abcd`
 - 受管 / 市场安装的服务：保存后重新 provision，**持久生效**，重启仍在
 - profile 静态行（例如手写在 patch 里的服务）：只能改本次运行的条目 `config`，重启失效——面板会明确提示。要长期生效请把 header 写回 patch，或把该服务改成受管接入
 - 「清除」会撤销注入：受管服务重新 provision 去掉 header，profile 行还原成注入前的原始 config（含 `${ENV}` 原文）
@@ -163,7 +163,7 @@ DSH 里的 MCP 服务有三个来路，通常散落在三个互不相识的地�
 | 通道 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
 | 首选 | `GET /api/mcp-hub/state`、`POST /api/mcp-hub/action` | 宿主 `connection` 层的 Fetch 路由，页面自带鉴权 cookie | 桌面端与 `dsh web` 都通，**不依赖 index 注入时序** |
-| 兜底 | `/mcp-manager/api/*` | 请求头 `x-mcp-manager-token`（宿主注入 `window.__MCP_MANAGER_TOKEN__`） | 老宿主 / 没有 `connection` 服务时使用 |
+| 兜底 | `/mcp-depot/api/*` | 请求头 `x-mcp-depot-token`（宿主注入 `window.__MCP_DEPOT_TOKEN__`） | 老宿主 / 没有 `connection` 服务时使用 |
 
 客户端先走首选通道；遇到 `401/403` 自动切到另一条并在后续请求里记住（只对幂等 GET 做任意失败重试，POST 只在 401/403 时重试，避免重复副作用）。
 
@@ -245,9 +245,9 @@ ctx.slots.inject('main', () => ctx.slots.register({
 
 | 文件 | 内容 | 权限 |
 | --- | --- | --- |
-| `<DSH_HOME>/mcp-manager/connections-<profile>.json` | 受管连接（可能含 headers/env 凭据） | 0600，原子写 + `.bak` |
-| `<DSH_HOME>/mcp-manager/prefs-<profile>.json` | 收藏 / 标签 / 备注 / 探针历史 / 市场溯源 / 目录源 | 0600 |
-| `<DSH_HOME>/mcp-hub/credentials-<profile>.json` | 手动授权与 OAuth 凭据（含 refresh_token） | 目录 0700 / 文件 0600 |
+| `<DSH_HOME>/mcp-depot/connections-<profile>.json` | 受管连接（可能含 headers/env 凭据） | 0600，原子写 + `.bak` |
+| `<DSH_HOME>/mcp-depot/prefs-<profile>.json` | 收藏 / 标签 / 备注 / 探针历史 / 市场溯源 / 目录源 | 0600 |
+| `<DSH_HOME>/mcp-depot/credentials-<profile>.json` | 手动授权与 OAuth 凭据（含 refresh_token） | 目录 0700 / 文件 0600 |
 | `<DSH_HOME>/mcp-hub/catalog-cache.json` | 目录缓存（不含凭据） | 0600 |
 
 - Web API 只接受回环 Host、同源 Origin，并要求进程级随机 token（注入到页面）
@@ -281,7 +281,7 @@ dsh plugin --profile desktop add github:xueliangGit/dsh-mcp-depot
 dsh plugin --profile desktop add /path/to/dsh-mcp-depot
 ```
 
-或在 profile 的 `package.json` 里加 `"dsh-mcp-depot": "^0.7.0"`，
+ 或在 profile 的 `package.json` 里加 `"dsh-mcp-depot": "^0.8.0"`，
 并把 `dsh-mcp-depot` 放进 `dsh.profile.bundles`。
 
 ### 版本要求
@@ -291,15 +291,6 @@ dsh plugin --profile desktop add /path/to/dsh-mcp-depot
 0.3.0 之后这些接口可能变化，届时需要升级本插件。
 
 版本不匹配时 DSH 会在**安装阶段**就拒绝并提示，而不是装完再报错。
-
-### 与其它 MCP 管理插件的关系
-
-本插件的对话工具统一叫 `mcp_depot_*`（`mcp_depot_list`、`mcp_depot_probe`…），
-**不与社区版 `gainaixiaobing/dsh-mcp-manager` 的 `mcp_manager_*` 撞名**，
-两者可以同时安装（功能会重叠，但不会启动报错）。
-
-官方版 `@deepseek-ai/dsh-mcp-manager` 只提供 `ctx.mcpManager` 服务、不注册对话工具，
-与本插件也不冲突。
 
 ## 目录结构
 

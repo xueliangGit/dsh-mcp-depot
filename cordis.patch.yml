@@ -6,7 +6,7 @@
     - id: mcp-hub
       name: 'dsh-mcp-depot'
       config:
-        # 是否挂载同源 HTTP API（/mcp-manager/api），供面板使用。
+        # 是否挂载同源 HTTP API（/mcp-depot/api），供面板使用。
         webApi: true
         # 工具清单里是否附带工具描述（false 可让列表更精简）。
         includeDescriptions: true
@@ -17,5 +17,5 @@
         # 市场目录地址（数组）。留空则只用内置默认源；填入后覆盖默认源。
         # registryUrls:
         #   - https://cdn.jsdelivr.net/gh/duhu2000/dsh-mcp-connector-registry@main/catalog.json
-        # 受管连接存储路径（可省略；默认 <DSH_HOME>/mcp-manager/connections-<profile>.json）。
+        # 受管连接存储路径（可省略；默认 <DSH_HOME>/mcp-depot/connections-<profile>.json）。
         # storePath: /absolute/path/connections.json

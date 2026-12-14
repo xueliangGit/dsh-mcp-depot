@@ -15,9 +15,9 @@
  *   - 导出：cordis.patch.yml 片段（受管/含 profile 行）/ mcpServers JSON / Markdown / diagnostics。
  *
  * 与 Host 半区的契约见 docs/v0.3-api.md（已冻结）：
- *   GET  /mcp-manager/api/state           → { ok, servers[], summary, prefs, ... }
- *   POST /mcp-manager/api/action {method} → { ok, result }
- * 请求头带 `x-mcp-manager-token`（宿主注入 window.__MCP_MANAGER_TOKEN__）。
+ *   GET  /mcp-depot/api/state           → { ok, servers[], summary, prefs, ... }
+ *   POST /mcp-depot/api/action {method} → { ok, result }
+ * 请求头带 `x-mcp-depot-token`（宿主注入 window.__MCP_DEPOT_TOKEN__）。
  * 只 require('react')，其它依赖全部来自宿主主题变量；无构建步骤。
  */
 window.__ModuleLoader__.load({
@@ -43,13 +43,13 @@ window.__ModuleLoader__.load({
       return out;
     }
 
-    const NS = 'mcp-manager';
+    const NS = 'mcp-depot';
     // 首选：宿主 connection 通道（页面自带鉴权 cookie，桌面端同样可用）；
-    // 兜底：自带 x-mcp-manager-token 的 webServer 前缀路由（老宿主）。
+    // 兜底：自带 x-mcp-depot-token 的 webServer 前缀路由（老宿主）。
     const API_STATE_SECURE = '/api/mcp-hub/state';
     const API_ACTION_SECURE = '/api/mcp-hub/action';
-    const API_STATE = '/mcp-manager/api/state';
-    const API_ACTION = '/mcp-manager/api/action';
+    const API_STATE = '/mcp-depot/api/state';
+    const API_ACTION = '/mcp-depot/api/action';
     let apiMode = 'auto';
     const AUTO_REFRESH_MS = 15000;
     const STATUS_KEYS = ['connected', 'disabled', 'no-tools', 'failed', 'not-provisioned'];
@@ -60,7 +60,7 @@ window.__ModuleLoader__.load({
     /** 行内探针历史画几个色点。 */
     const HISTORY_DOTS = 8;
     /** 视图模式（按应用 / 平铺）的 localStorage 键。 */
-    const VIEW_STORAGE_KEY = 'dsh-mcp-manager:view';
+    const VIEW_STORAGE_KEY = 'dsh-mcp-depot:view';
     /** 手动应用归类名长度上限（与 host prefs 限制一致）。 */
     const APP_NAME_LIMIT = 40;
     /** 高级配置的数值边界（与 host normalizeReconnect / maxInstructionBytes 对齐）。 */
@@ -1249,7 +1249,7 @@ window.__ModuleLoader__.load({
 `;
 
     function StyleTag() {
-      return h('style', { 'data-mcp-manager': 'panel-styles' }, MCP_CSS);
+      return h('style', { 'data-mcp-depot': 'panel-styles' }, MCP_CSS);
     }
 
     const STATUS_COLORS = {
@@ -1282,15 +1282,15 @@ window.__ModuleLoader__.load({
 
     function tokenOf() {
       try {
-        const token = globalThis.__MCP_MANAGER_TOKEN__;
+        const token = globalThis.__MCP_DEPOT_TOKEN__;
         if (typeof token === 'string' && token !== '') return token;
       } catch {
         /* 某些沙箱里 globalThis 访问受限，继续走 meta 兜底 */
       }
-      // host 还会注入 <meta name="mcp-manager-token">：即使内联脚本被 CSP/缓存影响也能拿到
+      // host 还会注入 <meta name="mcp-depot-token">：即使内联脚本被 CSP/缓存影响也能拿到
       try {
         const meta = typeof document !== 'undefined'
-          ? document.querySelector('meta[name="mcp-manager-token"]')
+          ? document.querySelector('meta[name="mcp-depot-token"]')
           : undefined;
         const content = meta?.getAttribute?.('content');
         return typeof content === 'string' ? content : '';
@@ -1302,7 +1302,7 @@ window.__ModuleLoader__.load({
     async function request(url, options) {
       const headers = {
         accept: 'application/json',
-        'x-mcp-manager-token': tokenOf(),
+        'x-mcp-depot-token': tokenOf(),
         ...(options?.body ? { 'content-type': 'application/json' } : {}),
       };
       const response = await fetch(url, { cache: 'no-store', ...options, headers });
@@ -2569,7 +2569,7 @@ window.__ModuleLoader__.load({
             : active === 'markdown' || active === 'diagnostics' ? 'md'
               : active === 'snippet' ? 'txt' : 'yml';
           anchor.href = href;
-          anchor.download = `mcp-manager-export.${ext}`;
+          anchor.download = `mcp-depot-export.${ext}`;
           anchor.click();
           setTimeout(() => URL.revokeObjectURL(href), 1000);
         } catch (failure) {
@@ -2624,7 +2624,7 @@ window.__ModuleLoader__.load({
           h('label', { style: styles.candidate },
             h('input', {
               type: 'radio',
-              name: 'mcp-manager-export-scope',
+              name: 'mcp-depot-export-scope',
               checked: includeProfile === false,
               onChange: () => setIncludeProfile(false),
             }),
@@ -2632,7 +2632,7 @@ window.__ModuleLoader__.load({
           h('label', { style: styles.candidate },
             h('input', {
               type: 'radio',
-              name: 'mcp-manager-export-scope',
+              name: 'mcp-depot-export-scope',
               checked: includeProfile === true,
               onChange: () => setIncludeProfile(true),
             }),
@@ -3444,7 +3444,7 @@ window.__ModuleLoader__.load({
 
     // ── 主面板 ──────────────────────────────────────────────────────────────
 
-    function McpManagerSection({ t, refreshToken = 0, sectionTitle }) {
+    function McpDepotSection({ t, refreshToken = 0, sectionTitle }) {
       const [state, setState] = React.useState({
         phase: 'loading', servers: [], summary: null, prefs: {}, provisionFailures: {}, message: '',
       });
@@ -4440,7 +4440,7 @@ window.__ModuleLoader__.load({
           h('div', { style: styles.hubInner },
             tab === 'market'
               ? h(MarketPanel, { t, onChanged: () => setRefreshToken((value) => value + 1) })
-              : h(McpManagerSection, { t, refreshToken }))));
+              : h(McpDepotSection, { t, refreshToken }))));
     }
 
     return {
@@ -4450,7 +4450,7 @@ window.__ModuleLoader__.load({
         const flatEn = flattenDictionary(en);
         ctx.effect(() => ctx.locale.register(NS, { zh: flatZh, en: flatEn }), 'dsh-mcp-depot: dictionaries');
         const t = ctx.locale.bind(NS);
-        const Section = (props) => h(McpManagerSection, { ...props, t: props?.t ?? t });
+        const Section = (props) => h(McpDepotSection, { ...props, t: props?.t ?? t });
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section',
           id: 'mcp-hub',

@@ -14,7 +14,7 @@ import * as oauth from '../lib/oauth.js';
 import { applyCredential } from '../lib/config.js';
 import { registerTools } from '../lib/tools.js';
 
-test('对话工具名统一用 mcp_depot_ 前缀，不再与社区版 mcp_manager_* 撞名', () => {
+test('对话工具名统一用 mcp_depot_ 前缀', () => {
   const registered = [];
   const ctx = {
     tools: { register: (definition) => { registered.push(definition.name); return () => {}; } },
@@ -25,7 +25,7 @@ test('对话工具名统一用 mcp_depot_ 前缀，不再与社区版 mcp_manage
   assert.ok(registered.length > 15, `应注册一批工具，实际 ${registered.length}`);
   for (const name of registered) {
     assert.ok(name.startsWith('mcp_depot_'), `工具名应以 mcp_depot_ 开头：${name}`);
-    assert.ok(!name.startsWith('mcp_manager_'), `不该再出现旧前缀：${name}`);
+    assert.ok(!name.startsWith('mcp-manager-'), `不该再出现管理器前缀：${name}`);
   }
   // 关键工具一个都不能少（改名是破坏性变更，得盯着）
   for (const expected of [

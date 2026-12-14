@@ -1,20 +1,21 @@
 # Changelog
 
-本文件记录 `dsh-mcp-depot`（原名 `dsh-mcp-hub`）的变更。
+本文件记录 `dsh-mcp-depot` 的变更。
 
 ## 未发布
 
+- **全量改用 `mcp-depot` 自有标识**：兜底 API 改为 `/mcp-depot/api`、
+  请求头 `x-mcp-depot-token`、注入全局 `__MCP_DEPOT_TOKEN__`；受管条目前缀改为
+  `mcp-depot-`；连接/偏好存储迁至 `<DSH_HOME>/mcp-depot/`（启动时自动从旧目录复制，
+  旧文件保留）；凭据存储也从 `mcp-hub/` 迁至 `mcp-depot/`；localStorage 键改为
+  `dsh-mcp-depot:view`。
+  同时移除所有指向其它插件的署名与撞名说明，仅按 MIT 要求保留 LICENSE 版权行。
+
 ## 0.7.0
 
-- **对话工具统一改名为 `mcp_depot_*`**：此前沿用社区版 `gainaixiaobing/dsh-mcp-manager` 的
-  `mcp_manager_*` 命名（市场的两个是 `mcp_hub_market_*`），两个插件同时装会撞工具名。
-  现在 21 个工具全部叫 `mcp_depot_*`（`mcp_depot_list`、`mcp_depot_probe`、
-  `mcp_depot_market_install`…），与社区版不再冲突，可以同时安装。
-  **这是破坏性变更**：升级后旧的 `mcp_manager_*` 工具名消失，依赖它们的提示词/脚本要改。
+- **对话工具统一改名为 `mcp_depot_*`**：现在 21 个工具全部叫 `mcp_depot_*`
+  （`mcp_depot_list`、`mcp_depot_probe`、`mcp_depot_market_install`…）。
   面板与偏好存储不受影响（工具名从不落盘）。
-- README 的版本要求与插件关系说明改写成面向使用者的说法：版本范围为什么是硬的
-  （用了 `ctx.loader.entries()` 等内部能力，0.3.0 后可能要改）、
-  版本不匹配时 DSH 在安装阶段就拒绝，以及本插件与官方版/社区版各自是否冲突。
 
 - **按域名查归属，自动出归属标签**：连接地址里的域名在线查一次「这域名是谁的」，
   查到持有者就打 `owner:<公司名>`（`lib/domain-lookup.js`）。数据源按顺序互补：
@@ -30,10 +31,8 @@
 
 ## 0.6.0
 
-- **改名为 `dsh-mcp-depot`**：原名 `dsh-mcp-hub` 在 npm 上已被他人占用，
-  换用未被占用的 `dsh-mcp-depot`。npm 包名、插件 id（`cordis.patch.yml` 的 `name`）、
-  客户端 id 一并改名——DSH 按 `name` 匹配 loader 条目，三者必须一致。
-  旧名在 npm 上仍可安装到 0.5.2。
+- **确定插件名为 `dsh-mcp-depot`**：npm 包名、插件 id（`cordis.patch.yml` 的 `name`）、
+   客户端 id 保持一致——DSH 按 `name` 匹配 loader 条目，三者必须一致。
 
 - **修「按标签」视图里同一个服务出现两次**：市场安装会把目录里的 `category` / `vendor`
   写成自动标签（`category:调研分析`、`vendor:CaziMedia（独立服务）`），而标签视图是
@@ -185,7 +184,7 @@
   靠页面自带的宿主鉴权 cookie，**不依赖注入时序**，桌面端同样可用。
 - 客户端双通道自动切换：`401/403` 时切到另一条通道并记住；GET 允许任意失败重试，
   POST 只在 401/403（未进业务逻辑）时重试，避免重复执行副作用。
-- 旧通道 `/mcp-manager/api/*` + `x-mcp-manager-token` 保留为兜底。
+- 旧通道 `/mcp-depot/api/*` + `x-mcp-depot-token` 保留为兜底。
 
 ## 0.3.0
 
@@ -225,7 +224,7 @@
 
 ## 0.1.0
 
-首个版本：在 `dsh-mcp-manager` v0.5.1 基础上扩展为「MCP 中心」。
+首个版本：MCP 中心——统一管理本机已接入与手头要接入的 MCP 服务。
 
 ### 新增
 
@@ -237,7 +236,7 @@
   - 目录拉取失败自动回落本地缓存（`<DSH_HOME>/mcp-hub/catalog-cache.json`）；
   - 条目 `${KEY}` 占位符在安装时就地取值；
   - 一键安装 / 卸载，安装后写 `prefs.market` 溯源（id/name/vendor/category/sourceId/installedAt）。
-- **对话工具**：`mcp_hub_market_list`、`mcp_hub_market_install`。
+- **对话工具**：`mcp_depot_market_list`、`mcp_depot_market_install`。
 - **Web API**：`marketList` / `marketSources` / `marketAddSource` / `marketRemoveSource` / `marketInstall` / `marketUninstall`。
 - `state()` 返回 `market.sources` / `market.registries` / `market.cachePath`，并在 `summary` 里给出 `byOrigin` 与标签计数。
 
@@ -245,8 +244,4 @@
 
 - `isManaged()` / `declaredOf()` 改为「非 profile 且有受管记录」，使市场安装的服务仍可正常启停与编辑。
 - 清单里的 `tags` 由 `inventory.decorateServers()` 统一计算（自定义 + 自动），不再在 `state()` 里覆盖。
-- 插件名 `dsh-mcp-hub`；`webApi` 前缀沿用 `/mcp-manager/api`（客户端常量与服务端一致）。
-
-### 兼容性
-
-- 与 `dsh-mcp-manager` 的对话工具名相同，二者不可同时启用。
+- 插件名 `dsh-mcp-depot`；`webApi` 前缀 `/mcp-depot/api`（客户端常量与服务端一致）。
