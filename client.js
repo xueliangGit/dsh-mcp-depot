@@ -103,6 +103,10 @@ window.__ModuleLoader__.load({
         chipQuery: '搜索“{value}”',
         tagHint: '标签之间是「与」：会同时带上所有已选标签。数字 = 在你当前筛选下再加上「{value}」之后还剩 {count} 个。',
         tagEmpty: '在当前筛选下，没有服务能同时满足「{value}」和已选标签。',
+        tagHintSingle: '带「{value}」标签的服务有 {count} 个。点一下只选它，按住 Cmd/Ctrl 点可多选。',
+        tagEmptySingle: '当前筛选下没有带「{value}」标签的服务。',
+        tagMultiHint: '点标签 = 单选（点别的就换掉当前的，再点一次取消）；按住 Cmd/Ctrl 点 = 多选，多个标签之间取交集。',
+        tagMultiActive: '多选 {count} · 取交集',
       },
       listHead: { server: '服务', status: '状态', actions: '操作' },
       rowDetail: { show: '详情', hide: '收起' },
@@ -472,6 +476,10 @@ window.__ModuleLoader__.load({
         chipQuery: 'Search “{value}”',
         tagHint: 'Tags combine with AND — every selected tag must match. The number is how many servers remain if you also add “{value}”.',
         tagEmpty: 'Under the current filters, no server has both “{value}” and the tags you already picked.',
+        tagHintSingle: '{count} servers carry the “{value}” tag. Click to select only it; Cmd/Ctrl-click to select several.',
+        tagEmptySingle: 'No server under the current filters carries the “{value}” tag.',
+        tagMultiHint: 'Click a tag = select only it (click another to swap, click it again to clear); Cmd/Ctrl-click = select several, combined with AND.',
+        tagMultiActive: '{count} tags · AND',
       },
       listHead: { server: 'Server', status: 'Status', actions: 'Actions' },
       rowDetail: { show: 'Details', hide: 'Hide' },
@@ -859,7 +867,10 @@ window.__ModuleLoader__.load({
       },
       chip: {
         display: 'inline-flex', alignItems: 'center', gap: '5px', height: '26px', padding: '0 10px',
-        borderRadius: '999px', border: '1px solid var(--mcpmm-border)', background: 'transparent',
+        // 用长写而不是 border 简写：chipActive 只覆盖 borderColor，
+        // 简写+长写混用会让 React 在重渲染时告警，也可能丢掉边框。
+        borderRadius: '999px', borderWidth: '1px', borderStyle: 'solid', borderColor: 'var(--mcpmm-border)',
+        background: 'transparent',
         color: 'var(--mcpmm-text-2)', fontSize: '12px', fontWeight: '500', cursor: 'pointer',
         whiteSpace: 'nowrap',
       },
@@ -933,6 +944,12 @@ window.__ModuleLoader__.load({
       filterBar: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', minWidth: '0' },
       filterLabel: { fontSize: '12px', color: 'var(--mcpmm-text-2)', fontWeight: '550', whiteSpace: 'nowrap' },
       filterChips: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', minWidth: '0' },
+      // 多选状态徽标：和「分组」那组拉开距离，别让人以为是下一个筛选组
+      tagHint: {
+        display: 'inline-flex', alignItems: 'center', height: '22px', padding: '0 8px',
+        borderRadius: '999px', background: 'var(--mcpmm-bg-2)',
+        fontSize: '11px', fontWeight: '550', color: 'var(--mcpmm-text-2)', whiteSpace: 'nowrap',
+      },
       searchBox: { position: 'relative', display: 'flex', alignItems: 'center', flex: '1 1 240px', maxWidth: '340px', minWidth: '190px' },
       searchInput: {
         width: '100%', height: '30px', padding: '0 10px 0 30px', borderRadius: '8px',
@@ -3955,9 +3972,12 @@ window.__ModuleLoader__.load({
           ? h('div', { style: styles.filterBar },
             tagOptions.length > 0
               ? h('div', { style: styles.filterChips },
-                h('span', { style: styles.filterLabel }, t('filter.tags')),
+                h('span', { style: styles.filterLabel, title: t('filter.tagMultiHint') }, t('filter.tags')),
                 tagOptions.map((item) => {
                   const active = tagFilter.includes(item.tag);
+                  // 选了 2 个及以上标签 = 多选（交集）模式，数字口径变成「再加它还剩几个」；
+                  // 单选时数字是每个标签自己的总数（host 侧 facetTagCounts 按同一口径算）。
+                  const crossMode = tagFilter.length > 1;
                   // 计数 0 = 在当前其它筛选下再加这个标签就是空集，点它只会得到空列表。
                   const empty = !active && item.count === 0;
                   return h('button', {
@@ -3970,16 +3990,33 @@ window.__ModuleLoader__.load({
                       ? { ...styles.chip, opacity: 0.45 }
                       : (active ? { ...styles.chip, ...styles.chipActive } : styles.chip),
                     title: empty
-                      ? format(t, 'filter.tagEmpty', { value: item.tag })
-                      : format(t, 'filter.tagHint', { value: item.tag, count: item.count }),
-                    onClick: () => {
+                      ? (crossMode
+                        ? format(t, 'filter.tagEmpty', { value: item.tag })
+                        : format(t, 'filter.tagEmptySingle', { value: item.tag }))
+                      : (crossMode && !active
+                        ? format(t, 'filter.tagHint', { value: item.tag, count: item.count })
+                        : format(t, 'filter.tagHintSingle', { value: item.tag, count: item.count })),
+                    onClick: (event) => {
                       if (empty) return;
-                      setTagFilter((previous) => (active ? previous.filter((tag) => tag !== item.tag) : [...previous, item.tag]));
+                      // 普通点击 = 单选：点哪个哪个就选中，其它自动取消；再点一次取消。
+                      // 按住 Cmd/Ctrl 点 = 多选：多个标签按「与」组合（交集）。
+                      const multi = Boolean(event.metaKey || event.ctrlKey);
+                      setTagFilter((previous) => {
+                        if (multi) {
+                          return previous.includes(item.tag)
+                            ? previous.filter((tag) => tag !== item.tag)
+                            : [...previous, item.tag];
+                        }
+                        return previous.includes(item.tag) ? [] : [item.tag];
+                      });
                     },
                   }, `${tagLabel(t, item.tag)} ${item.count}`);
                 }),
                 tagFilter.length > 0
                   ? h('button', { type: 'button', className: 'mcpmm-link', style: styles.link, onClick: () => setTagFilter([]) }, t('filter.clear'))
+                  : null,
+                tagFilter.length > 1
+                  ? h('span', { style: styles.tagHint, title: t('filter.tagMultiHint') }, format(t, 'filter.tagMultiActive', { count: tagFilter.length }))
                   : null)
               : null,
             multiApps.length > 0

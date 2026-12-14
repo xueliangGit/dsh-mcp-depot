@@ -88,7 +88,7 @@ test('autoTagsOf 产出来源/传输/状态标签', () => {
   assert.deepEqual(tags, ['origin:market', 'transport:streamable-http', 'status:connected']);
 });
 
-test('标签分面计数：每个标签显示「加上它之后还剩几个」，而不是全局个数', () => {
+test('标签分面计数：单选时显示各自总数，多选（交集）时才显示「加上它之后还剩几个」', () => {
   const servers = [
     { id: 'a', serverName: 'a', tags: ['内网', '研发'], status: 'connected' },
     { id: 'b', serverName: 'b', tags: ['内网', '生产'], status: 'connected' },
@@ -103,18 +103,19 @@ test('标签分面计数：每个标签显示「加上它之后还剩几个」�
   assert.equal(byTag.get('研发'), 3);
   assert.equal(byTag.get('生产'), 2);
 
-  // 选了「研发」之后：「内网」应显示加上它之后还剩几个（a），不是全局的 2
+  // 单选模式：只选了一个标签 —— 数字仍是各自总数，不跳数
   const withResearch = facetTagCounts(servers, { selected: ['研发'] });
   const after = new Map(withResearch.map((item) => [item.tag, item.count]));
-  assert.equal(after.get('内网'), 1, '「内网」应显示交叉后剩余 1 个');
-  assert.equal(after.get('生产'), 1, '「生产」应显示交叉后剩余 1 个');
-  // 选中的标签本身显示的是「如果取消它，还剩几个」——保持稳定，不跳数
+  assert.equal(after.get('内网'), 2, '单选时「内网」仍显示自己的总数 2');
+  assert.equal(after.get('生产'), 2, '单选时「生产」仍显示自己的总数 2');
   assert.equal(after.get('研发'), 3, '选中标签的计数保持自身总数，不因其它筛选跳变');
 
-  // 组合筛选后为空集时，所有标签计数归零（而不是保留旧值误导用户）
-  const empty = facetTagCounts(servers, { selected: ['内网', '生产'] });
-  const emptyMap = new Map(empty.map((item) => [item.tag, item.count]));
-  assert.equal(emptyMap.get('研发'), 0);
+  // 多选模式（选了 2 个及以上）= 交集：未选中的标签显示「再加它之后还剩几个」
+  const multi = facetTagCounts(servers, { selected: ['内网', '生产'] });
+  const multiMap = new Map(multi.map((item) => [item.tag, item.count]));
+  assert.equal(multiMap.get('研发'), 0, '交集模式下「研发」应显示交叉后剩余 0 个');
+  assert.equal(multiMap.get('内网'), 2, '交集模式下已选中的标签显示自身总数，保持稳定');
+  assert.equal(multiMap.get('生产'), 2, '交集模式下已选中的标签显示自身总数，保持稳定');
 });
 
 test('分面计数先过掉基线筛选（状态/来源/服务商），标签本身最后算', () => {
@@ -795,7 +796,7 @@ test('启动扫描：过期令牌换新并重新注入到运行中的连接', as
       },
       remove: async () => {},
     },
-    tools: { schemas: () => [] },
+    tools: { getAll: () => [], get: () => undefined },
   };
 
   try {
@@ -873,7 +874,7 @@ test('探针实测：服务可连但工具没进全局表时，面板显示实�
   const port = mock.address().port;
 
   const dir = await mkdtemp(join(tmpdir(), 'mcp-hub-tools-'));
-  // 关键：这个服务的工具**没有**注册进全局工具表（ctx.tools.schemas() 为空），
+  // 关键：这个服务的工具**没有**注册进全局工具表（ctx.tools.getAll() 为空），
   // 但服务本身完全正常——这正是「实际能用，面板却显示没有工具」的现场。
   const baseConfig = { serverName: 'demo', transport: 'streamable-http', url: `http://127.0.0.1:${port}/mcp` };
   const entry = { id: 'mcp-demo', options: { id: 'mcp-demo', name: '@deepseek-ai/dsh-mcp-client', config: { ...baseConfig } }, fiber: { config: { ...baseConfig } } };
@@ -889,7 +890,7 @@ test('探针实测：服务可连但工具没进全局表时，面板显示实�
       update: async () => {},
       remove: async () => {},
     },
-    tools: { schemas: () => [] },
+    tools: { getAll: () => [], get: () => undefined },
   };
 
   try {
@@ -968,7 +969,7 @@ test('启动注入：profile 静态行也要用已保存的凭据，否则重启
       },
       remove: async () => {},
     },
-    tools: { schemas: () => [] },
+    tools: { getAll: () => [], get: () => undefined },
   };
 
   try {
@@ -1118,7 +1119,7 @@ test('探针遇 401：自动强制续期一次并重试，不用等令牌自然�
       },
       remove: async () => {},
     },
-    tools: { schemas: () => [] },
+    tools: { getAll: () => [], get: () => undefined },
   };
 
   try {
@@ -1240,7 +1241,7 @@ test('注入竞态：宿主晚一步才把新头落到运行配置时，探针�
       },
       remove: async () => {},
     },
-    tools: { schemas: () => [] },
+    tools: { getAll: () => [], get: () => undefined },
   };
 
   try {
