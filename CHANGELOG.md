@@ -1,7 +1,6 @@
 # Changelog
 
-本文件记录 `dsh-mcp-depot`（原名 `dsh-mcp-hub`）的变更。0.1.0 之前的历史请参见上游
-[`dsh-mcp-manager` CHANGELOG](https://github.com/gainaixiaobing/dsh-mcp-manager)。
+本文件记录 `dsh-mcp-depot`（原名 `dsh-mcp-hub`）的变更。
 
 ## 未发布
 

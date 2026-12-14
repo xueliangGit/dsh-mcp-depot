@@ -2,9 +2,6 @@
 
 **MCP 中心** —— 一个左侧栏入口，统一管理本机 *全部* MCP 服务；并内置一个**可以自己加目录源**的 MCP 市场。
 
-> 基于 [gainaixiaobing/dsh-mcp-manager](https://github.com/gainaixiaobing/dsh-mcp-manager)（MIT）扩展而来，
-> 补齐了它明确不做的三件事：**市场**、**统一来源视图**、**标签筛选**。
-
 ## 它解决什么问题
 
 DSH 里的 MCP 服务有三个来路，通常散落在三个互不相识的地方：
@@ -327,4 +324,4 @@ client.js          面板（React，无构建，window.__ModuleLoader__）
 
 ## License
 
-MIT。上游 `dsh-mcp-manager` 版权归 gainaixiaobing 所有，见 `LICENSE`。
+MIT，见 `LICENSE`。
