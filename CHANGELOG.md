@@ -4,6 +4,21 @@
 
 ## 未发布
 
+- **修 `mcp_depot_list` / `mcp_depot_apps` 输出被宿主判为非法**：`output.schema`
+  漏声明了实际产出里的 `app.domain`/`app.owner`/`app.registrar`、`summary.byOrigin`、
+  `summary.tags`，以及 `origin: "market"`、应用来源 `source: "tag"`。因为 schema 是
+  `additionalProperties: false`，宿主校验直接报
+  `"value.servers[n].app.domain" is not a declared property`，整次调用失败。
+  现在补全声明，并新增 `test/schema.test.mjs`：用真实 manager/存储造出 profile、
+  managed、market 三种来源，跑只读工具后按各自 `output.schema` 严格校验，防止再漂移。
+
+- **修 `mcp_depot_prefs` 输出被宿主判为非法**：同一类漂移——`ui` 只声明了
+  `autoProbe`，实际还返回自定义市场目录源 `ui.registries`；`server` 只声明了
+  `pinned`/`tags`/`note`/`app`，实际还返回 `market`、`scopeInfo`、`probe`、`history`。
+  因 `additionalProperties: false`，`action=get`/`patch`/`ui` 三个分支全部报
+  `"value.ui.registries" is not a declared property`。现在把这两块提成
+  `prefsUiSchema()` / `serverPrefsSchema()` 并补全声明，测试同步覆盖 patch/ui 两个写分支。
+
 - **全量改用 `mcp-depot` 自有标识**：兜底 API 改为 `/mcp-depot/api`、
   请求头 `x-mcp-depot-token`、注入全局 `__MCP_DEPOT_TOKEN__`；受管条目前缀改为
   `mcp-depot-`；连接/偏好存储迁至 `<DSH_HOME>/mcp-depot/`（启动时自动从旧目录复制，
